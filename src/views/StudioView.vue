@@ -1,0 +1,459 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "vue-i18n";
+import { errorText } from "../lib/errors";
+import { slideTitle } from "../lib/slideTitle";
+import { threadTitle } from "../lib/threadTitle";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
+import PreviewPane, { type PreviewMode } from "../components/studio/PreviewPane.vue";
+import SlideRail from "../components/studio/SlideRail.vue";
+import ActivityBar, { type ActivityId } from "../components/studio/ActivityBar.vue";
+import InspectorPanel from "../components/studio/InspectorPanel.vue";
+import InsertBar from "../components/studio/InsertBar.vue";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { blocks, MEDIA_EXTENSIONS, mediaKind, mediaSnippet } from "../lib/mediaSnippets";
+import { useDeckEditor } from "../composables/useDeckEditor";
+import { countGotoTo, parseDeck, type SlideInfo, type ThemeVar } from "../lib/deckSource";
+import { slideLayouts } from "../lib/slideLayouts";
+import { confirmAction } from "../lib/dialog";
+import ChatPanel from "../components/studio/ChatPanel.vue";
+import HistoryDialog from "../components/studio/HistoryDialog.vue";
+import { useAiChat } from "../composables/useAiChat";
+import { useThreads } from "../composables/useThreads";
+import { useAiConfig } from "../composables/useAiConfig";
+import { useSettingsModal } from "../composables/useSettingsModal";
+import { useDeck } from "../composables/useDeck";
+
+const CodeEditor = defineAsyncComponent(() => import("../components/studio/CodeEditor.vue"));
+
+const props = defineProps<{ id: string }>();
+const router = useRouter();
+const { t } = useI18n();
+const deck = useDeck(() => props.id);
+const threads = useThreads(() => props.id);
+const chat = useAiChat(() => props.id, deck, threads);
+
+async function removeThread(tid: string) {
+  const meta = threads.metas.value.find((m) => m.id === tid);
+  const yes = await confirmAction(t("chat.threads.removeConfirm", { title: threadTitle(meta?.title ?? "") }), {
+    title: t("chat.threads.removeTitle"),
+    okLabel: t("common.delete"),
+    cancelLabel: t("common.cancel"),
+  });
+  if (yes) await threads.remove(tid);
+}
+
+const showHistory = ref(false);
+const ai = useAiConfig();
+const { openSettings } = useSettingsModal();
+
+async function setProvider(id: string) {
+  // Provider yang belum lengkap (mis. Kustom tanpa base URL) dilanjutkan di dialog pengaturan.
+  if (!(await ai.setProvider(id))) openSettings("ai");
+}
+
+const tab = ref<"design" | "html" | "meta">("design");
+const title = computed(() => {
+  try {
+    return JSON.parse(deck.meta.value).title || props.id;
+  } catch {
+    return props.id;
+  }
+});
+
+const statusText = computed(() => {
+  if (deck.saveError.value) return deck.saveError.value;
+  return t(`studio.status.${deck.status.value}`);
+});
+
+// Panel samping (Asisten AI / Slide) dan lebar panel, diingat antar sesi.
+const widths = ref({ side: 300, code: 440 });
+const activity = ref<ActivityId | null>("chat");
+try {
+  Object.assign(widths.value, JSON.parse(localStorage.getItem("studio.layout") ?? "{}"));
+  const a = localStorage.getItem("studio.activity");
+  if (a === "slides" || a === "chat") activity.value = a;
+  else if (a === "none") activity.value = null;
+} catch {
+  /* abaikan */
+}
+watch(widths, (w) => {
+  try {
+    localStorage.setItem("studio.layout", JSON.stringify(w));
+  } catch {
+    /* abaikan */
+  }
+}, { deep: true });
+watch(activity, (a) => {
+  try {
+    localStorage.setItem("studio.activity", a ?? "none");
+  } catch {
+    /* abaikan */
+  }
+});
+
+// Klik ikon yang sedang aktif melipat panel samping (seperti VS Code).
+const selectActivity = (id: ActivityId) => (activity.value = activity.value === id ? null : id);
+
+// Selama seret, iframe tidak boleh menelan event pointer (iframe lintas-origin menghentikan pointermove).
+const dragging = ref(false);
+
+function drag(which: "side" | "code", e: PointerEvent) {
+  dragging.value = true;
+  const startX = e.clientX;
+  const start = widths.value[which];
+  const move = (ev: PointerEvent) => {
+    const dx = ev.clientX - startX;
+    const next = which === "side" ? start + dx : start - dx;
+    widths.value[which] = Math.min(Math.max(next, which === "side" ? 240 : 300), Math.floor(window.innerWidth * 0.5));
+  };
+  const up = () => {
+    dragging.value = false;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+
+// ---------------------------------------------------------------- slide & preview
+const preview = ref<InstanceType<typeof PreviewPane> | null>(null);
+const slides = ref<SlideInfo[]>([]);
+const theme = ref<ThemeVar[]>([]);
+const currentSlide = ref(0);
+const notice = ref<string | null>(null);
+let noticeTimer: number | undefined;
+
+function say(msg: string) {
+  notice.value = msg;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => (notice.value = null), 6000);
+}
+
+let parseTimer: number | undefined;
+function reparse() {
+  try {
+    const d = parseDeck(deck.html.value);
+    slides.value = d.slides;
+    theme.value = d.theme;
+    if (currentSlide.value >= d.slides.length) currentSlide.value = Math.max(0, d.slides.length - 1);
+  } catch (e) {
+    console.error("parseDeck:", e);
+  }
+}
+watch(
+  () => deck.html.value,
+  () => {
+    clearTimeout(parseTimer);
+    parseTimer = window.setTimeout(reparse, 250);
+  },
+);
+watch(() => deck.loaded.value, (l) => l && reparse());
+
+// Thumbnail disegarkan 1 dtk setelah perubahan tersimpan.
+const thumbVersion = ref(0);
+let thumbTimer: number | undefined;
+watch(() => deck.savedKey.value, () => {
+  clearTimeout(thumbTimer);
+  thumbTimer = window.setTimeout(() => thumbVersion.value++, 1000);
+});
+
+const hashFor = (list: SlideInfo[], i: number) => list[i]?.id ?? String(i + 1);
+
+function onSlideHash(h: string) {
+  const i = slides.value.findIndex((s) => s.id === h);
+  currentSlide.value = i >= 0 ? i : Math.max(0, Number(h) - 1 || 0);
+}
+
+const editor = useDeckEditor({ deck, post: (m) => preview.value?.post(m), say });
+const runOp = editor.runOp;
+
+// ---------------------------------------------------------------- sisipkan blok & media
+function insertBlock(kind: "title" | "text" | "list" | "button") {
+  if (kind !== "button") return editor.insertEl(currentSlide.value, blocks()[kind]);
+  const next = slides.value[currentSlide.value + 1];
+  const target = next ? (next.id ?? String(currentSlide.value + 2)) : (slides.value[0]?.id ?? "1");
+  editor.insertEl(currentSlide.value, blocks().button(target));
+}
+
+async function importMedia(path: string): Promise<string | null> {
+  try {
+    return await invoke<string>("deck_import_asset", { id: props.id, path });
+  } catch (e) {
+    say(errorText(e));
+    return null;
+  }
+}
+
+async function pickMedia(): Promise<string | null> {
+  const p = await openDialog({
+    multiple: false,
+    title: t("studio.media.pickTitle"),
+    filters: [{ name: t("studio.media.filter"), extensions: MEDIA_EXTENSIONS }],
+  });
+  return typeof p === "string" ? importMedia(p) : null;
+}
+
+async function insertMedia(path?: string) {
+  const rel = path ? await importMedia(path) : await pickMedia();
+  const html = rel ? mediaSnippet(rel) : null;
+  if (html) editor.insertEl(currentSlide.value, html);
+}
+
+async function replaceMedia() {
+  const s = editor.selection.value;
+  if (!s || !["image", "video", "audio"].includes(s.kind)) return;
+  const rel = await pickMedia();
+  if (!rel) return;
+  if (mediaKind(rel) !== (s.tag === "svg" ? "image" : s.kind)) return say(t("studio.media.mismatch"));
+  editor.setAttr("src", rel);
+}
+
+/** Setelah operasi slide, arahkan preview ke slide `index` pada deck baru. */
+function showSlide(index: number) {
+  try {
+    const next = parseDeck(deck.html.value).slides;
+    const i = Math.min(Math.max(index, 0), next.length - 1);
+    currentSlide.value = i;
+    preview.value?.setHash(hashFor(next, i));
+  } catch {
+    /* abaikan */
+  }
+}
+
+function gotoSlide(i: number) {
+  currentSlide.value = i;
+  preview.value?.goto(hashFor(slides.value, i));
+}
+function addSlide(layoutId: string) {
+  const layout = slideLayouts().find((l) => l.id === layoutId);
+  if (!layout) return;
+  const r = runOp({ t: "slide-add", after: currentSlide.value, html: layout.html });
+  if (r?.selection) showSlide(r.selection.slide);
+}
+function duplicateSlide(i: number) {
+  const r = runOp({ t: "slide-dup", index: i });
+  if (r?.selection) showSlide(r.selection.slide);
+}
+// Mencegah dialog ganda bila tombol hapus diklik berulang saat dialog masih terbuka.
+let confirmingRemove = false;
+async function removeSlide(i: number) {
+  if (confirmingRemove) return;
+  const refs = countGotoTo(deck.html.value, i);
+  const warn = refs ? `\n\n${t("studio.removeSlide.gotoWarn", { n: refs }, refs)}` : "";
+  const title = slides.value[i]?.title;
+  const shown = slides.value[i] ? slideTitle(slides.value[i]) : "";
+  confirmingRemove = true;
+  const yes = await confirmAction(`${t("studio.removeSlide.confirm", { title: shown })}${warn}`, {
+    title: t("studio.removeSlide.title"),
+    okLabel: t("common.delete"),
+    cancelLabel: t("common.cancel"),
+  }).finally(() => (confirmingRemove = false));
+  if (!yes) return;
+  // Isi deck bisa berubah selama dialog terbuka (AI/edit lain): pastikan indeks masih menunjuk slide yang sama.
+  if (slides.value[i]?.title !== title) return say(t("studio.removeSlide.changed"));
+  if (runOp({ t: "slide-del", index: i })) showSlide(Math.min(i, slides.value.length - 2));
+}
+function moveSlide(from: number, to: number) {
+  if (runOp({ t: "slide-move", from, to })) showSlide(to);
+}
+
+// ---------------------------------------------------------------- mode pratinjau
+const mode = ref<PreviewMode>("edit");
+try {
+  if (localStorage.getItem("studio.previewMode") === "view") mode.value = "view";
+} catch {
+  /* abaikan */
+}
+watch(mode, (m) => {
+  try {
+    localStorage.setItem("studio.previewMode", m);
+  } catch {
+    /* abaikan */
+  }
+});
+
+async function present() {
+  await deck.flush();
+  router.push({ name: "present", params: { id: props.id } });
+}
+
+// Pintasan undo/redo untuk edit visual (diabaikan saat mengetik di input/editor kode).
+function onShortcut(e: KeyboardEvent) {
+  if ((e.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"],.cm-editor')) return;
+  if (!(e.metaKey || e.ctrlKey)) return;
+  const k = e.key.toLowerCase();
+  if (k === "z") {
+    e.preventDefault();
+    if (e.shiftKey) editor.redo();
+    else editor.undo();
+  } else if (k === "y") {
+    e.preventDefault();
+    editor.redo();
+  }
+}
+
+let unlisten: UnlistenFn | undefined;
+let unlistenDrop: UnlistenFn | undefined;
+// Simpan edit tertunda sebelum meninggalkan Studio (tombol Kembali di title bar).
+onBeforeRouteLeave(async () => {
+  await deck.flush();
+  await threads.flush();
+});
+
+onMounted(async () => {
+  window.addEventListener("keydown", onShortcut);
+  await deck.load();
+  void threads.load();
+  void ai.load();
+  unlisten = await listen<{ id: string }>("deck-changed", (e) => {
+    if (e.payload.id === props.id) deck.onDiskChanged();
+  });
+  // Seret berkas media dari Finder/Explorer ke jendela.
+  unlistenDrop = await getCurrentWebview().onDragDropEvent(async (ev) => {
+    if (ev.payload.type !== "drop" || mode.value !== "edit" || !deck.loaded.value) return;
+    for (const path of ev.payload.paths) await insertMedia(path);
+  });
+  invoke("watch_deck", { id: props.id }).catch((e) => console.error("watch_deck:", e));
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onShortcut);
+  clearTimeout(parseTimer);
+  clearTimeout(thumbTimer);
+  clearTimeout(noticeTimer);
+  unlisten?.();
+  unlistenDrop?.();
+  invoke("unwatch_deck").catch(() => {});
+});
+</script>
+
+<template>
+  <div class="studio" :class="{ dragging }">
+    <Teleport to="#tb-title"><span data-tauri-drag-region>{{ title }}</span></Teleport>
+    <Teleport to="#tb-actions">
+      <span class="tb-status" :class="{ error: deck.status.value === 'error' }">{{ statusText }}</span>
+      <button :disabled="!deck.loaded.value" @click="showHistory = true">{{ t("studio.history") }}</button>
+      <button class="primary" :disabled="!deck.loaded.value" @click="present">{{ t("studio.present") }}</button>
+    </Teleport>
+
+    <div v-if="deck.conflict.value !== null" class="banner">
+      {{ t("studio.conflict.message") }}
+      <button @click="deck.acceptExternal()">{{ t("studio.conflict.loadDisk") }}</button>
+      <button @click="deck.keepMine()">{{ t("studio.conflict.keepMine") }}</button>
+    </div>
+
+    <div v-if="notice" class="banner notice" role="status">
+      {{ notice }}
+      <button @click="notice = null">{{ t("common.close") }}</button>
+    </div>
+
+    <p v-if="deck.loadError.value" class="error" style="padding: 16px">{{ deck.loadError.value }}</p>
+
+    <div
+      v-else
+      class="panes"
+      :style="{ '--w-side': (activity ? widths.side : 0) + 'px', '--w-split': activity ? '5px' : '0px', '--w-code': widths.code + 'px' }"
+    >
+      <ActivityBar :active="activity" @select="selectActivity" />
+      <section class="pane side" :aria-hidden="!activity">
+        <div v-show="activity === 'chat'" class="sidebody">
+          <ChatPanel
+            :items="chat.items.value"
+            :busy="chat.busy.value"
+            :live="chat.live.value"
+            :needs-setup="ai.needsSetup.value"
+            :presets="ai.presets.value"
+            :provider="ai.settings.value.provider"
+            :model="ai.settings.value.model"
+            :models="ai.models.value"
+            @send="chat.send"
+            @stop="chat.cancel"
+            @undo="chat.undo"
+            :threads="threads.metas.value"
+            :active-thread-id="threads.activeId.value"
+            :summary="chat.summary.value"
+            :compacting="chat.compacting.value"
+            :flash="chat.flash.value"
+            :context="chat.context.value"
+            @thread-select="threads.switchTo"
+            @thread-create="threads.create"
+            @thread-rename="(tid, title) => threads.rename(tid, title)"
+            @thread-remove="removeThread"
+            @compact="chat.compact"
+            @undo-compact="chat.undoCompact"
+            @provider="setProvider"
+            @model="ai.setModel"
+          />
+        </div>
+        <div v-show="activity === 'slides'" class="sidebody">
+          <SlideRail
+            v-if="deck.loaded.value"
+            :slides="slides"
+            :current="currentSlide"
+            :deck-id="props.id"
+            :version="thumbVersion"
+            @select="gotoSlide"
+            @add="addSlide"
+            @duplicate="duplicateSlide"
+            @remove="removeSlide"
+            @move="moveSlide"
+          />
+        </div>
+      </section>
+      <div class="split" :class="{ off: !activity }" @pointerdown.prevent="activity && drag('side', $event)" />
+      <section class="pane">
+        <PreviewPane
+          ref="preview"
+          v-model:mode="mode"
+          :id="props.id"
+          :reload-key="deck.previewKey.value"
+          @refresh="deck.previewKey.value++"
+          @slide="onSlideHash"
+          @edit="editor.handleMessage"
+        >
+          <template #tools>
+            <InsertBar v-if="mode === 'edit'" :disabled="!deck.loaded.value" @block="insertBlock" @media="insertMedia()" />
+          </template>
+        </PreviewPane>
+      </section>
+      <div class="split" @pointerdown.prevent="drag('code', $event)" />
+      <section class="pane">
+        <div class="tabs">
+          <button :class="{ on: tab === 'design' }" @click="tab = 'design'">{{ t("studio.tabs.design") }}</button>
+          <button :class="{ on: tab === 'html' }" @click="tab = 'html'">index.html</button>
+          <button :class="{ on: tab === 'meta' }" @click="tab = 'meta'">meta.json</button>
+        </div>
+        <div v-if="deck.loaded.value" class="code-body">
+          <InspectorPanel
+            v-show="tab === 'design'"
+            :sel="editor.selection.value"
+            :editing="editor.editing.value"
+            :theme="theme"
+            :slides="slides"
+            :can-undo="deck.canUndo.value"
+            :can-redo="deck.canRedo.value"
+            @style="editor.setStyle"
+            @attr="editor.setAttr"
+            @theme="editor.setTheme"
+            @move="editor.moveEl"
+            @duplicate="editor.duplicateEl"
+            @remove="editor.removeEl"
+            @format="editor.format"
+            @replace-media="replaceMedia"
+            @undo="editor.undo"
+            @redo="editor.redo"
+          />
+          <CodeEditor v-show="tab === 'html'" language="html" :model-value="deck.html.value" @update:model-value="deck.editHtml" />
+          <CodeEditor v-show="tab === 'meta'" language="json" :model-value="deck.meta.value" @update:model-value="deck.editMeta" />
+        </div>
+      </section>
+    </div>
+
+    <HistoryDialog v-if="showHistory" :id="props.id" @close="showHistory = false" @restored="deck.adoptHtml" />
+  </div>
+</template>

@@ -1,0 +1,41 @@
+{
+  "title": "Pengaturan",
+  "label": "Pengaturan",
+  "tabs": {
+    "general": "Umum",
+    "ai": "Konfigurasi AI"
+  },
+  "general": {
+    "title": "Umum",
+    "language": "Bahasa",
+    "languageHint": "Berlaku seketika. Jawaban AI mengikuti bahasa yang Anda tulis."
+  },
+  "openTooltip": "Pengaturan (Cmd/Ctrl+,)",
+  "ai": {
+    "title": "Konfigurasi AI",
+    "provider": "Penyedia",
+    "baseUrl": "Base URL",
+    "model": "Model",
+    "apiKey": "API key",
+    "baseUrlPlaceholder": "https://…",
+    "modelCustomPlaceholder": "nama model, mis. gpt-4.1",
+    "modelPlaceholder": "Cari atau ketik nama model",
+    "keyStored": "•••••••• (tersimpan di Keychain, kosongkan untuk tetap)",
+    "keyPaste": "Tempel API key",
+    "keyOptional": "Opsional",
+    "insecure": "Base URL memakai http:// ke server non-lokal. Data dan key dikirim tanpa enkripsi.",
+    "modelsLive": "Daftar dari penyedia.",
+    "modelsFallback": "Daftar bawaan; simpan key lalu muat daftar model untuk daftar lengkap.",
+    "keyNote": "Key disimpan di Keychain sistem dan tidak pernah ditampilkan lagi.",
+    "kiloNote": "Kilo menyediakan model gratis yang bisa dipakai tanpa key (mis. {model}).",
+    "reloadModels": "Muat ulang daftar model",
+    "loadingModels": "Memuat…",
+    "test": "Tes koneksi",
+    "testing": "Menguji…",
+    "clearKey": "Hapus key",
+    "modelsCount": "{n} model tersedia dari penyedia.",
+    "modelsFallbackError": "{error} (memakai daftar bawaan)",
+    "privacy": "Isi presentasi dan perintah Anda dikirim ke penyedia yang dipilih.",
+    "connected": "Terhubung ke {url} dengan model {model}"
+  }
+}

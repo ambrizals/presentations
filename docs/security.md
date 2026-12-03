@@ -1,0 +1,27 @@
+# Security model
+
+Presentations and AI replies are **untrusted content**. The design keeps them from reaching anything outside their own folder, and keeps secrets out of the webview.
+
+| Area | Measure | Where |
+|---|---|---|
+| Running a deck | The iframe is `sandbox="allow-scripts"` without `allow-same-origin`: an opaque origin with no access to the host, storage or cookies. | `PreviewPane.vue`, `ViewerView.vue`, `SlideThumb.vue` |
+| Serving files | `slide://` canonicalizes every path and requires it to stay inside the library root; rejects `..`, encoded `..` and symlinks that escape. | `protocol.rs` (`resolve`) |
+| Messages from the iframe | Accepted only from the app's own iframe (`event.source`). Visual-editor messages are re-validated on the host: address shape, style/attribute allow-lists, sanitized text, and a check against the real source. | `usePresentationBridge.ts`, `useDeckEditor.ts`, `styleProps.ts`, `deckSource.ts` |
+| Editor script | `editor.js` is injected only with `?mode=edit`; the Viewer never loads it. | `protocol.rs` |
+| Deck folders | A deck id is a single, non-hidden path component; every operation re-canonicalizes and checks containment (symlinked `assets/` or `.studio/threads` are refused). | `deck.rs` (`validate_id`, `deck_dir`, `threads_dir`) |
+| AI-written files | Only `assets/**` with extensions `svg,css,js,json,txt`, ≤ 200 KB; the HTML must contain a slide and `</html>`, and a truncated reply never overwrites the file. | `deck.rs` (`write_assets`), `ai.rs` (`validate_html`) |
+| Imported media | Extension allow-list, ≤ 50 MB, no symlinks, sanitized unique names, copied atomically into `assets/`. Inserted as `<img>`/`<video>`/`<audio>`, so SVG scripts do not run. | `deck.rs` (`import_asset`) |
+| API keys | Stored in the OS Keychain; never returned to the webview (`ai_get_settings` only says `has_key`). The HTTP calls to providers are made from Rust. | `ai.rs` |
+| Provider URLs | Only `http`/`https`; the settings dialog warns about plain `http://` to non-local hosts. | `ai.rs` (`normalized`), `AiConfigPanel.vue` |
+| Chat rendering | Replies are rendered as Markdown through DOMPurify; images, forms, iframes, styles and links are removed or made inert (links never navigate the webview). | `src/lib/markdown.ts` |
+| Confirmations | Native dialogs via `confirmAction`; never `window.confirm` (the Tauri dialog plugin makes it async, so `if (!confirm())` would always pass). | `src/lib/dialog.ts` |
+| Tauri capabilities | Only what the app needs: dialog, store, opener (reveal), window fullscreen/dragging. | `src-tauri/capabilities/default.json` |
+| CSP | `frame-src slide: http://slide.localhost`, images from `slide:`, no remote origins. | `src-tauri/tauri.conf.json` |
+
+## What a malicious deck can still do
+
+Anything inside its sandbox: run scripts, draw, play its own media. A forged `edit:*` message can only change style/text/attributes of **its own** `index.html`, and only through the validators. It cannot read other decks, the app state, the network, or the API keys.
+
+## Privacy
+
+Prompts and the current `index.html` are sent to the AI provider the user selected (the settings dialog says so). Nothing else leaves the machine.

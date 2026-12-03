@@ -1,0 +1,361 @@
+use percent_encoding::percent_decode_str;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Component, Path, PathBuf};
+
+/// Script yang di-inject di awal index.html (sebelum script template):
+/// - `window.deckState`: state persisten per presentasi lewat aplikasi (postMessage).
+/// - Esc diteruskan ke host; fokus diberikan ke iframe.
+const BRIDGE: &str = r#"<script>
+(function () {
+  var cache = {};
+  var resolveReady;
+  var ready = new Promise(function (r) { resolveReady = r; });
+  var timer = setTimeout(function () { resolveReady(); }, 1500);
+  window.addEventListener('message', function (e) {
+    // Host meminta lompat ke slide tertentu (id atau nomor).
+    if (e.source === parent && e.data && e.data.type === 'deck:goto' && window.Deck && window.Deck.goto) {
+      window.Deck.goto(String(e.data.hash));
+      return;
+    }
+    if (e.source !== parent || !e.data || e.data.type !== 'state:loaded') return;
+    cache = e.data.state || {};
+    clearTimeout(timer);
+    resolveReady();
+  });
+  window.deckState = {
+    ready: ready,
+    get: function (key, fallback) { return Object.prototype.hasOwnProperty.call(cache, key) ? cache[key] : fallback; },
+    set: function (key, value) {
+      cache[key] = value;
+      parent.postMessage({ type: 'state:set', key: key, value: value }, '*');
+    }
+  };
+  parent.postMessage({ type: 'state:load' }, '*');
+  window.addEventListener('load', function () { window.focus(); });
+  // Laporkan slide aktif ke host (hash tak terbaca dari luar karena origin sandbox opaque).
+  document.addEventListener('slidechange', function (e) {
+    var d = e.detail || {};
+    parent.postMessage({ type: 'slide', hash: String(d.id || (d.index + 1)) }, '*');
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { parent.postMessage({ type: 'exit' }, '*'); }
+  });
+})();
+</script>"#;
+
+/// Varian ringan untuk thumbnail: tanpa state/postMessage/keyboard, animasi dimatikan, media diam.
+const THUMB_BRIDGE: &str = r#"<script>
+(function () {
+  window.deckState = { ready: Promise.resolve(), get: function (k, f) { return f; }, set: function () {} };
+  try { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; } catch (e) {}
+  var st = document.createElement('style');
+  st.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' +
+    '#progress{display:none!important}html,body{pointer-events:none!important;overflow:hidden!important}';
+  document.documentElement.appendChild(st);
+  window.addEventListener('keydown', function (e) { e.stopImmediatePropagation(); }, true);
+})();
+</script>"#;
+
+/// Skrip editor visual (hanya di mode edit; Viewer tidak pernah memuatnya).
+const EDITOR: &str = include_str!("editor.js");
+
+/// Cara dokumen disajikan: Viewer biasa, mode edit (Studio), atau thumbnail.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Mode {
+    #[default]
+    Viewer,
+    Edit,
+    Thumb,
+}
+
+/// Baca `mode` dari query string; nilai tak dikenal = Viewer.
+pub fn parse_mode(query: Option<&str>) -> Mode {
+    match query.and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("mode="))) {
+        Some("edit") => Mode::Edit,
+        Some("thumb") => Mode::Thumb,
+        _ => Mode::Viewer,
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ResolveError {
+    Forbidden,
+    NotFound,
+}
+
+/// Petakan path URL (`/<id>/<file...>`) ke file nyata di dalam `root`.
+/// Menolak segmen `..`, path absolut, dan symlink yang keluar dari `root`.
+pub fn resolve(root: &Path, url_path: &str) -> Result<PathBuf, ResolveError> {
+    let decoded = percent_decode_str(url_path)
+        .decode_utf8()
+        .map_err(|_| ResolveError::Forbidden)?;
+    let rel = decoded.trim_start_matches('/');
+    if rel.is_empty() || rel.contains('\0') {
+        return Err(ResolveError::NotFound);
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return Err(ResolveError::Forbidden);
+    }
+    let root = root.canonicalize().map_err(|_| ResolveError::NotFound)?;
+    let full = root
+        .join(rel_path)
+        .canonicalize()
+        .map_err(|_| ResolveError::NotFound)?;
+    if !full.starts_with(&root) {
+        return Err(ResolveError::Forbidden);
+    }
+    if !full.is_file() {
+        return Err(ResolveError::NotFound);
+    }
+    Ok(full)
+}
+
+/// Sisipkan BRIDGE tepat setelah tag `<head>` (atau `<html>`); jika tidak ada, di awal dokumen.
+/// Harus sebelum script template agar `window.deckState` sudah tersedia.
+pub fn inject_bridge(html: &str, mode: Mode) -> String {
+    let script = match mode {
+        Mode::Viewer => BRIDGE.to_string(),
+        Mode::Edit => format!("{BRIDGE}<script>\n{EDITOR}\n</script>"),
+        Mode::Thumb => THUMB_BRIDGE.to_string(),
+    };
+    let lower = html.to_ascii_lowercase();
+    for tag in ["<head", "<html"] {
+        if let Some(i) = lower.find(tag) {
+            // Pastikan tag penuh (bukan "<header"): karakter berikutnya harus '>' / spasi.
+            let next = lower.as_bytes().get(i + tag.len()).copied();
+            if matches!(next, Some(b'>') | Some(b' ') | Some(b'\n') | Some(b'\t') | Some(b'\r')) {
+                if let Some(close) = lower[i..].find('>') {
+                    let at = i + close + 1;
+                    return format!("{}{}{}", &html[..at], script, &html[at..]);
+                }
+            }
+        }
+    }
+    format!("{}{}", script, html)
+}
+
+/// Header `Range: bytes=a-b` -> rentang inklusif. `None` bila tidak ada/tidak valid (layani penuh),
+/// `Some(Err(()))` bila tidak terpenuhi (416).
+pub fn parse_range(header: Option<&str>, len: u64) -> Option<Result<(u64, u64), ()>> {
+    let spec = header?.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None; // multi-range tidak didukung: layani penuh
+    }
+    let (a, b) = spec.split_once('-')?;
+    let (start, end) = match (a.trim(), b.trim()) {
+        ("", suffix) => {
+            let n: u64 = suffix.parse().ok()?;
+            if n == 0 {
+                return Some(Err(()));
+            }
+            (len.saturating_sub(n), len.checked_sub(1)?)
+        }
+        (from, "") => (from.parse().ok()?, len.checked_sub(1)?),
+        (from, to) => (from.parse().ok()?, to.parse::<u64>().ok()?.min(len.saturating_sub(1))),
+    };
+    if len == 0 || start > end || start >= len {
+        return Some(Err(()));
+    }
+    Some(Ok((start, end)))
+}
+
+fn response(status: u16, mime: &str, body: Vec<u8>) -> http::Response<Vec<u8>> {
+    response_with(status, mime, body, &[])
+}
+
+fn response_with(status: u16, mime: &str, body: Vec<u8>, extra: &[(&str, String)]) -> http::Response<Vec<u8>> {
+    let mut b = http::Response::builder()
+        .status(status)
+        .header("Content-Type", mime)
+        // iframe ber-sandbox punya origin opaque; font/fetch butuh CORS terbuka.
+        .header("Access-Control-Allow-Origin", "*")
+        // Presentasi sering diedit manual: jangan di-cache.
+        .header("Cache-Control", "no-store");
+    for (k, v) in extra {
+        b = b.header(*k, v.as_str());
+    }
+    b.body(body).unwrap()
+}
+
+pub fn handle(root: Option<PathBuf>, url_path: &str, query: Option<&str>, range: Option<&str>) -> http::Response<Vec<u8>> {
+    let Some(root) = root else {
+        return response(404, "text/plain", b"library not set".to_vec());
+    };
+    match resolve(&root, url_path) {
+        Err(ResolveError::Forbidden) => response(403, "text/plain", b"forbidden".to_vec()),
+        Err(ResolveError::NotFound) => response(404, "text/plain", b"not found".to_vec()),
+        Ok(file) => {
+            let mime = mime_guess::from_path(&file).first_or_octet_stream();
+            let is_index = file.file_name().is_some_and(|n| n == "index.html");
+            if is_index {
+                return match fs::read(&file) {
+                    Err(_) => response(404, "text/plain", b"not found".to_vec()),
+                    Ok(bytes) => {
+                        let html = inject_bridge(&String::from_utf8_lossy(&bytes), parse_mode(query));
+                        response(200, "text/html; charset=utf-8", html.into_bytes())
+                    }
+                };
+            }
+            serve_file(&file, mime.as_ref(), range)
+        }
+    }
+}
+
+/// Layani berkas biasa; mendukung Range agar video/audio bisa diputar dan di-seek di WKWebView.
+fn serve_file(file: &Path, mime: &str, range: Option<&str>) -> http::Response<Vec<u8>> {
+    let accept = ("Accept-Ranges", "bytes".to_string());
+    let Ok(mut f) = fs::File::open(file) else { return response(404, "text/plain", b"not found".to_vec()) };
+    let Ok(len) = f.metadata().map(|m| m.len()) else { return response(404, "text/plain", b"not found".to_vec()) };
+    match parse_range(range, len) {
+        None => {
+            let mut body = Vec::with_capacity(len as usize);
+            if f.read_to_end(&mut body).is_err() {
+                return response(404, "text/plain", b"not found".to_vec());
+            }
+            response_with(200, mime, body, &[accept])
+        }
+        Some(Err(())) => response_with(416, "text/plain", Vec::new(), &[accept, ("Content-Range", format!("bytes */{len}"))]),
+        Some(Ok((start, end))) => {
+            let mut body = vec![0u8; (end - start + 1) as usize];
+            if f.seek(SeekFrom::Start(start)).and_then(|_| f.read_exact(&mut body)).is_err() {
+                return response(404, "text/plain", b"not found".to_vec());
+            }
+            response_with(206, mime, body, &[accept, ("Content-Range", format!("bytes {start}-{end}/{len}"))])
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn serves_inside_root_and_blocks_traversal() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        fs::create_dir_all(root.join("deck")).unwrap();
+        fs::write(root.join("deck/index.html"), "<body></body>").unwrap();
+        fs::write(tmp.path().join("secret.txt"), "s").unwrap();
+
+        assert!(resolve(&root, "/deck/index.html").is_ok());
+        assert_eq!(resolve(&root, "/deck/../../secret.txt"), Err(ResolveError::Forbidden));
+        assert_eq!(resolve(&root, "/deck/%2e%2e/%2e%2e/secret.txt"), Err(ResolveError::Forbidden));
+        assert_eq!(resolve(&root, "/deck/missing.css"), Err(ResolveError::NotFound));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn blocks_symlink_escaping_root() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        fs::create_dir_all(root.join("deck")).unwrap();
+        fs::write(tmp.path().join("secret.txt"), "s").unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("secret.txt"), root.join("deck/link.txt")).unwrap();
+        assert_eq!(resolve(&root, "/deck/link.txt"), Err(ResolveError::Forbidden));
+    }
+
+    #[test]
+    fn bridge_injected_right_after_head() {
+        let out = inject_bridge("<!doctype html><html><head><title>t</title></head><body><script>x</script></body></html>", Mode::Viewer);
+        let bridge = out.find("deckState").unwrap();
+        assert!(out.find("<head>").unwrap() < bridge);
+        assert!(bridge < out.find("<title>").unwrap());
+    }
+
+    #[test]
+    fn bridge_reports_slide_changes_to_host() {
+        let out = inject_bridge("<head></head>", Mode::Viewer);
+        assert!(out.contains("'slidechange'") && out.contains("type: 'slide'"));
+    }
+
+    #[test]
+    fn range_header_parsing() {
+        assert_eq!(parse_range(None, 100), None);
+        assert_eq!(parse_range(Some("bytes=0-9"), 100), Some(Ok((0, 9))));
+        assert_eq!(parse_range(Some("bytes=90-"), 100), Some(Ok((90, 99))));
+        assert_eq!(parse_range(Some("bytes=-10"), 100), Some(Ok((90, 99))));
+        assert_eq!(parse_range(Some("bytes=50-500"), 100), Some(Ok((50, 99))));
+        assert_eq!(parse_range(Some("bytes=100-"), 100), Some(Err(())));
+        assert_eq!(parse_range(Some("bytes=9-5"), 100), Some(Err(())));
+        assert_eq!(parse_range(Some("bytes=0-"), 0), None); // berkas kosong: layani penuh
+        assert_eq!(parse_range(Some("bytes=0-1,5-6"), 100), None);
+        assert_eq!(parse_range(Some("items=0-1"), 100), None);
+        assert_eq!(parse_range(Some("bytes=abc-"), 100), None);
+    }
+
+    #[test]
+    fn serves_partial_content_with_range_and_full_otherwise() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        fs::create_dir_all(root.join("deck/assets")).unwrap();
+        fs::write(root.join("deck/assets/v.mp4"), b"0123456789").unwrap();
+        let get = |r: Option<&str>| handle(Some(root.clone()), "/deck/assets/v.mp4", None, r);
+        let full = get(None);
+        assert_eq!(full.status(), 200);
+        assert_eq!(full.body().as_slice(), b"0123456789");
+        assert_eq!(full.headers()["Accept-Ranges"], "bytes");
+        let part = get(Some("bytes=2-5"));
+        assert_eq!(part.status(), 206);
+        assert_eq!(part.body().as_slice(), b"2345");
+        assert_eq!(part.headers()["Content-Range"], "bytes 2-5/10");
+        let tail = get(Some("bytes=-3"));
+        assert_eq!(tail.body().as_slice(), b"789");
+        let bad = get(Some("bytes=50-"));
+        assert_eq!(bad.status(), 416);
+        assert_eq!(bad.headers()["Content-Range"], "bytes */10");
+    }
+
+    #[test]
+    fn viewer_bridge_accepts_goto_commands_from_host_only() {
+        let b = inject_bridge("<head></head>", Mode::Viewer);
+        assert!(b.contains("deck:goto") && b.contains("e.source === parent"));
+    }
+
+    #[test]
+    fn mode_is_parsed_from_query_and_defaults_to_viewer() {
+        assert_eq!(parse_mode(None), Mode::Viewer);
+        assert_eq!(parse_mode(Some("mode=edit")), Mode::Edit);
+        assert_eq!(parse_mode(Some("a=1&mode=thumb")), Mode::Thumb);
+        assert_eq!(parse_mode(Some("mode=evil")), Mode::Viewer);
+        assert_eq!(parse_mode(Some("xmode=edit")), Mode::Viewer);
+    }
+
+    #[test]
+    fn only_edit_mode_gets_the_editor_and_viewer_never_does() {
+        let doc = "<html><head></head><body></body></html>";
+        assert!(!inject_bridge(doc, Mode::Viewer).contains("__deckEditor"));
+        assert!(!inject_bridge(doc, Mode::Thumb).contains("__deckEditor"));
+        let edit = inject_bridge(doc, Mode::Edit);
+        assert!(edit.contains("__deckEditor") && edit.contains("deckState"));
+    }
+
+    #[test]
+    fn thumb_mode_is_inert() {
+        let t = inject_bridge("<head></head>", Mode::Thumb);
+        assert!(t.contains("pointer-events:none") && t.contains("animation:none"));
+        assert!(!t.contains("parent.postMessage"));
+        assert!(t.contains("ready: Promise.resolve()"));
+    }
+
+    #[test]
+    fn handle_serves_variants_by_query() {
+        let tmp = tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        fs::create_dir_all(root.join("deck")).unwrap();
+        fs::write(root.join("deck/index.html"), "<html><head></head><body>x</body></html>").unwrap();
+        let body = |q: Option<&str>| String::from_utf8(handle(Some(root.clone()), "/deck/index.html", q, None).into_body()).unwrap();
+        assert!(!body(None).contains("__deckEditor"));
+        assert!(body(Some("mode=edit")).contains("__deckEditor"));
+        assert!(body(Some("mode=thumb")).contains("pointer-events:none"));
+    }
+
+    #[test]
+    fn bridge_head_lookup_ignores_header_tag_and_falls_back() {
+        let out = inject_bridge("<html><body><header>h</header></body></html>", Mode::Viewer);
+        assert!(out.find("deckState").unwrap() < out.find("<body>").unwrap());
+        assert!(inject_bridge("<p>plain</p>", Mode::Viewer).starts_with("<script>"));
+    }
+}

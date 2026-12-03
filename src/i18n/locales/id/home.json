@@ -1,0 +1,16 @@
+{
+  "title": "Presentasi",
+  "create": "+ Buat presentasi",
+  "refresh": "Refresh",
+  "openFolder": "Buka folder",
+  "changeFolder": "Ganti folder",
+  "search": "Cari presentasi…",
+  "pickFolderHint": "Pilih folder yang berisi presentasi HTML Anda.",
+  "pickFolder": "Pilih folder presentasi",
+  "empty": "Belum ada presentasi. Setiap presentasi adalah sub-folder yang berisi {file}.",
+  "newTitle": "Presentasi baru",
+  "titlePlaceholder": "Judul presentasi",
+  "createSubmit": "Buat",
+  "edit": "Edit",
+  "pickFolderTitle": "Pilih folder presentasi"
+}

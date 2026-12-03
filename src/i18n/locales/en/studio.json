@@ -1,0 +1,72 @@
+{
+  "status": {
+    "saved": "Saved",
+    "dirty": "Editing…",
+    "saving": "Saving…",
+    "error": "Failed to save"
+  },
+  "history": "History",
+  "present": "▶ Present",
+  "metaInvalid": "meta.json is not valid yet: {message}",
+  "conflict": {
+    "message": "The file was changed outside the app, but the editor has unsaved changes.",
+    "loadDisk": "Load the version on disk",
+    "keepMine": "Keep mine"
+  },
+  "activity": {
+    "label": "Side panel",
+    "chat": "AI assistant",
+    "slides": "Slides"
+  },
+  "slides": {
+    "title": "Slides",
+    "list": "Slide list",
+    "add": "+ Slide",
+    "empty": "No slides yet.",
+    "n": "Slide {n}",
+    "duplicate": "Duplicate slide",
+    "remove": "Delete slide"
+  },
+  "removeSlide": {
+    "title": "Delete slide",
+    "confirm": "Delete the slide \"{title}\"?",
+    "gotoWarn": "{n} button/link points to this slide and will stop working. | {n} buttons/links point to this slide and will stop working.",
+    "changed": "The deck changed while the dialog was open. Deletion cancelled; try again."
+  },
+  "preview": {
+    "mode": "Preview mode",
+    "edit": "Edit",
+    "editTip": "Select and change elements",
+    "view": "View",
+    "viewTip": "Run the presentation as it will be shown",
+    "refresh": "Reload preview",
+    "loading": "loading…"
+  },
+  "insert": {
+    "label": "Insert",
+    "title": "Title",
+    "text": "Text",
+    "list": "List",
+    "media": "Media…",
+    "mediaTip": "An image, video or audio file from your computer (you can also drag it into the window)",
+    "button": "Button"
+  },
+  "media": {
+    "pickTitle": "Choose an image, video or audio file",
+    "filter": "Media",
+    "mismatch": "The file type does not match the selected element."
+  },
+  "historyDialog": {
+    "title": "Version history",
+    "empty": "No earlier versions yet. Versions are saved automatically before every change.",
+    "restore": "Restore",
+    "sources": {
+      "ai": "Before the AI change",
+      "manual": "Before a manual edit",
+      "restore": "Before a restore"
+    }
+  },
+  "tabs": {
+    "design": "Design"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "layouts": {
+    "title": {
+      "label": "Judul",
+      "hint": "Judul besar dan subjudul",
+      "heading": "Judul Slide",
+      "sub": "Subjudul"
+    },
+    "bullets": {
+      "label": "Judul + poin",
+      "hint": "Judul dengan daftar poin",
+      "heading": "Judul Slide",
+      "p1": "Poin pertama",
+      "p2": "Poin kedua",
+      "p3": "Poin ketiga"
+    },
+    "text": {
+      "label": "Judul + teks",
+      "hint": "Judul dengan satu paragraf",
+      "heading": "Judul Slide",
+      "body": "Tulis penjelasan Anda di sini."
+    },
+    "closing": {
+      "label": "Penutup",
+      "hint": "Ucapan terima kasih",
+      "heading": "Terima Kasih",
+      "sub": "Ada pertanyaan?"
+    }
+  },
+  "blocks": {
+    "title": "Judul baru",
+    "text": "Tulis teks di sini.",
+    "p1": "Poin pertama",
+    "p2": "Poin kedua",
+    "button": "Tombol"
+  }
+}

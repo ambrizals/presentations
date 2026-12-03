@@ -1,0 +1,84 @@
+{
+  "threads": {
+    "removeTitle": "Hapus percakapan",
+    "removeConfirm": "Hapus percakapan \"{title}\"? Pesannya tidak bisa dikembalikan.",
+    "untitled": "Percakapan baru",
+    "legacy": "Percakapan sebelumnya",
+    "choose": "Pilih percakapan",
+    "rename": "Ganti nama",
+    "remove": "Hapus percakapan",
+    "count": "{n} pesan"
+  },
+  "newChat": "Chat baru",
+  "setup": {
+    "message": "Hubungkan penyedia AI dulu agar bisa membuat slide lewat prompt.",
+    "button": "Atur AI"
+  },
+  "empty": "Jelaskan presentasi yang Anda mau, atau minta perubahan pada yang sudah ada.",
+  "chips": {
+    "edit1": "Buat presentasi 5 slide tentang topik ini",
+    "edit2": "Tambah slide kuis di akhir",
+    "edit3": "Ganti tema jadi ceria untuk anak-anak",
+    "edit4": "Perbaiki tata letak dan ukuran huruf",
+    "ask1": "Jelaskan isi presentasi ini singkat",
+    "ask2": "Apa yang bisa diperbaiki dari presentasi ini?",
+    "ask3": "Bagaimana cara menambah slide baru secara manual?"
+  },
+  "summary": {
+    "label": "Konteks dipadatkan · {n} pesan di atas",
+    "undo": "Batalkan pemadatan"
+  },
+  "undoReply": "↶ Urungkan",
+  "undone": "Diurungkan",
+  "compacting": "Memadatkan konteks",
+  "waiting": "Menunggu jawaban",
+  "placeholder": {
+    "ask": "Tanyakan sesuatu tentang presentasi…",
+    "edit": "Minta perubahan atau buat presentasi…"
+  },
+  "provider": "Penyedia AI",
+  "mode": "Mode chat",
+  "modes": {
+    "ask": "Tanya",
+    "askHint": "Hanya menjawab, presentasi tidak diubah",
+    "askTip": "Tanya: hanya menjawab, presentasi tidak diubah",
+    "edit": "Ubah",
+    "editHint": "Boleh mengubah presentasi bila diminta",
+    "editTip": "Ubah: boleh mengubah presentasi bila diminta"
+  },
+  "stop": "Hentikan",
+  "send": "Kirim",
+  "sendTip": "Kirim (Enter)",
+  "time": {
+    "justNow": "baru saja"
+  },
+  "context": {
+    "title": "Konteks percakapan",
+    "tip": "Konteks percakapan: {percent}%",
+    "of": "dari {budget} token",
+    "summarized": "{n} pesan lama sudah diringkas; {active} pesan terbaru dikirim apa adanya.",
+    "sent": "{n} pesan dikirim ke model.",
+    "note": "System prompt dan isi presentasi dihitung terpisah. Perkiraan kasar (±4 karakter per token).",
+    "compact": "Padatkan sekarang",
+    "compacting": "Memadatkan…",
+    "nothing": "Belum ada yang perlu dipadatkan."
+  },
+  "models": {
+    "title": "Model AI",
+    "pick": "pilih model",
+    "search": "Cari {n} model…",
+    "use": "Gunakan “{name}”",
+    "more": "… {n} model lainnya, ketik untuk mempersempit",
+    "none": "Tidak ada model",
+    "noMatch": "Tidak ada yang cocok. Teks ini akan dipakai sebagai nama model."
+  },
+  "notices": {
+    "nothingToCompact": "Belum ada yang perlu dipadatkan.",
+    "compactFailed": "Gagal memadatkan: {error}",
+    "autoCompactFailed": "Riwayat panjang tetapi pemadatan gagal ({error}). Hanya pesan terbaru yang dikirim ke model; pesan lama tetap tersimpan.",
+    "noAnswer": "(AI tidak memberi jawaban)",
+    "undoFailed": "Gagal mengurungkan: {error}",
+    "done": "Selesai. Presentasi sudah diperbarui.",
+    "filesCreated": "File dibuat: {files}"
+  }
+}

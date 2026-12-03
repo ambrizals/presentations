@@ -1,0 +1,121 @@
+{
+  "unknown": "Something went wrong ({code}).",
+  "source": {
+    "implied": "This element was created automatically by the parser and has no position in the source.",
+    "slideNotFound": "Slide {n} was not found.",
+    "scriptGenerated": "This element is not in the source (it was probably created by a script).",
+    "mismatchTag": "The element does not match the source.",
+    "mismatchText": "The element's text does not match the source (a script changed it).",
+    "notTextual": "This element contains other elements; select a part inside it instead.",
+    "noContent": "This element has no content.",
+    "useSlideDelete": "Use \"delete slide\" to remove a slide.",
+    "useSlideMove": "Use \"move slide\" to move a slide.",
+    "useSlideDuplicate": "Use \"duplicate slide\" to duplicate a slide.",
+    "noCloseTag": "A slide without a closing tag cannot be inserted into.",
+    "noAnchorSlide": "The deck has no slide to use as an anchor.",
+    "lastSlide": "A deck must keep at least one slide.",
+    "varMissing": "The variable {name} is not defined in :root."
+  },
+  "style": {
+    "delayInvalid": "Invalid --delay value: {value}",
+    "propNotAllowed": "Style property not allowed: {prop}",
+    "valueInvalid": "Invalid value for {prop}.",
+    "valueInvalidWith": "Invalid value for {prop}: {value}",
+    "valueForbidden": "The value for {prop} contains a forbidden construct.",
+    "valueChars": "The value for {prop} contains forbidden characters.",
+    "backgroundKind": "background may only be a color or a gradient.",
+    "varNameInvalid": "Invalid variable name: {name}",
+    "varValueInvalid": "Invalid value for {name}."
+  },
+  "attr": {
+    "notAllowed": "Attribute not allowed: {name}",
+    "boolean": "The attribute {name} is boolean.",
+    "srcAssets": "src may only point to a file inside assets/.",
+    "altLong": "The alternative text is too long.",
+    "animUnknown": "Unknown animation.",
+    "gotoInvalid": "Invalid destination."
+  },
+  "editor": {
+    "generated": "This element was created by a script, so it cannot be edited visually. {reason}",
+    "nothingToUndo": "Nothing to undo.",
+    "nothingToRedo": "Nothing to redo.",
+    "changeFailed": "Could not apply the change: {error}"
+  },
+  "library": {
+    "missing": "The presentations folder was not found.",
+    "not_set": "No presentations folder has been chosen yet."
+  },
+  "deck": {
+    "invalid_id": "Invalid presentation ID.",
+    "not_found": "Presentation not found.",
+    "title_empty": "The title cannot be empty.",
+    "index_missing": "index.html was not found.",
+    "invalid_source": "Invalid write source.",
+    "too_large": "The file is too large.",
+    "snapshot_invalid": "Invalid snapshot.",
+    "snapshot_missing": "Snapshot not found.",
+    "meta_invalid": "meta.json is not valid{suffix}",
+    "asset_rejected": "Asset path rejected: {path}",
+    "asset_too_large": "Asset too large: {path}",
+    "asset_invalid": "Invalid asset path.",
+    "not_a_deck": "That folder is not a presentation."
+  },
+  "media": {
+    "not_found": "File not found.",
+    "not_regular": "Choose a regular file (not a folder or a shortcut).",
+    "too_large": "The file is too large (maximum {max_mb} MB).",
+    "unsupported": "Unsupported file type. Use: {allowed}",
+    "assets_invalid": "The assets folder is not valid.",
+    "copy_failed": "Could not copy the file{suffix}"
+  },
+  "thread": {
+    "folder_invalid": "The conversations folder is not valid.",
+    "index_too_large": "The conversation index is too large.",
+    "too_large": "The conversation is too large.",
+    "index_invalid": "The conversation index is not valid.",
+    "invalid": "The conversation data is not valid.",
+    "invalid_id": "Invalid conversation ID."
+  },
+  "state": {
+    "invalid_key": "Invalid saved-data key.",
+    "too_large": "Saved data is too large."
+  },
+  "io": {
+    "error": "A file or settings operation failed{suffix}",
+    "write_failed": "Could not write the file{suffix}",
+    "delete_failed": "Could not delete{suffix}"
+  },
+  "app": {
+    "unsupported_language": "Unsupported language: {language}"
+  },
+  "ai": {
+    "unknown_provider": "Unknown AI provider.",
+    "base_url_required": "Base URL is required.",
+    "base_url_invalid": "The Base URL is not valid.",
+    "base_url_scheme": "The Base URL must start with http:// or https://.",
+    "model_required": "A model name is required.",
+    "keychain": "Keychain error{suffix}",
+    "key_invalid": "The API key is not valid.",
+    "key_missing": "No API key is set. Open Settings > AI configuration.",
+    "truncated": "The AI reply was cut off by the token limit. The file was not changed. Ask for a shorter presentation, or change one part at a time.",
+    "no_html": "The AI did not produce an HTML document. The file was not changed.",
+    "html_incomplete": "The AI's HTML is incomplete (no closing html tag). The file was not changed.",
+    "no_slide": "The AI's HTML has no slide section. The file was not changed.",
+    "unreadable_response": "The provider's response could not be read.",
+    "provider_error": "The AI provider reported an error{suffix}",
+    "empty_response": "The AI provider sent no answer.",
+    "nothing_to_compact": "There is no conversation to compact.",
+    "stream_stalled": "The connection to the AI provider stalled (no data for 2 minutes).",
+    "models_unreadable": "The model list could not be read.",
+    "network_unreachable": "Cannot reach the AI provider. Check your internet connection or the Base URL.",
+    "network_failed": "Could not contact the AI provider{suffix}",
+    "cancelled": "Cancelled. The file was not changed.",
+    "http_auth": "The API key was rejected. Check the key in Settings (HTTP {status}){suffix}",
+    "http_not_found": "The endpoint or model was not found. Check the Base URL and the model name (HTTP {status}){suffix}",
+    "http_timeout": "The provider took too long to respond (HTTP {status}){suffix}",
+    "http_too_large": "The request is too large for this model (HTTP {status}){suffix}",
+    "http_rate_limit": "Too many requests or the quota is used up. Try again later (HTTP {status}){suffix}",
+    "http_server": "The provider's server has a problem. Try again later (HTTP {status}){suffix}",
+    "http_other": "The request was rejected (HTTP {status}){suffix}"
+  }
+}

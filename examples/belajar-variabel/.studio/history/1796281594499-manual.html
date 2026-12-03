@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Belajar Variabel</title>
+<style>
+  /* ===== TEMA ANAK-ANAK: ceria, huruf besar, warna cerah ===== */
+  :root {
+    --bg: #fff8e7; --fg: #2d3047; --muted: #6b7280; --accent: #ff7a00;
+    --blue: #2f80ed; --green: #22b573; --pink: #ff5d8f; --purple: #7c5cff; --yellow: #ffd23f;
+    --ok: #22b573; --bad: #ef4444;
+    --font: Impact, "Arial Black", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  /* ===== ENGINE (jangan diubah kecuali perlu) ===== */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+           transform-origin: center; background: var(--bg); color: var(--fg); overflow: hidden; }
+  .slide { position: absolute; inset: 0; padding: 120px 140px; display: none; flex-direction: column; justify-content: center; gap: 32px; }
+  .slide.active { display: flex; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .2s; }
+
+  /* Animasi masuk: data-anim="fade|fade-up|zoom|slide-left", jeda lewat style="--delay:.3s". */
+  .slide.active [data-anim] { animation: var(--anim, fade) .6s both; animation-delay: var(--delay, 0s); }
+  .slide.active [data-anim="fade"]       { --anim: a-fade; }
+  .slide.active [data-anim="fade-up"]    { --anim: a-fade-up; }
+  .slide.active [data-anim="zoom"]       { --anim: a-zoom; }
+  .slide.active [data-anim="slide-left"] { --anim: a-slide-left; }
+  @keyframes a-fade       { from { opacity: 0 } }
+  @keyframes a-fade-up    { from { opacity: 0; transform: translateY(40px) } }
+  @keyframes a-zoom       { from { opacity: 0; transform: scale(.85) } }
+  @keyframes a-slide-left { from { opacity: 0; transform: translateX(80px) } }
+
+  /* ===== STYLE KONTEN ===== */
+  #stage { background:
+      radial-gradient(circle at 6% 12%, #ffe3b3 0 130px, transparent 131px),
+      radial-gradient(circle at 95% 90%, #cfe8ff 0 190px, transparent 191px),
+      radial-gradient(circle at 92% 8%, #ffd6e6 0 80px, transparent 81px),
+      var(--bg); }
+  .slide { padding: 70px 110px 60px; gap: 24px; justify-content: flex-start; }
+  h1 { font-size: 124px; margin: 0; line-height: 1.05; color: var(--purple); }
+  h2 { font-size: 66px; margin: 0; color: var(--fg); line-height: 1.1; }
+  p, li { font-size: 40px; line-height: 1.35; margin: 0; }
+  .muted { color: var(--muted); }
+  b.hl { color: var(--accent); }
+  .topic { display: inline-flex; align-items: center; gap: 16px; font-size: 32px; font-weight: 700; background: var(--purple); color: #fff; padding: 8px 30px 8px 10px; border-radius: 999px; align-self: flex-start; }
+  .topic i { font-style: normal; width: 54px; height: 54px; border-radius: 50%; background: #fff; color: var(--purple); display: grid; place-items: center; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .split { display: flex; gap: 56px; flex: 1; align-items: center; min-height: 0; }
+  .card { background: #fff; border: 4px solid #ffe0a3; border-radius: 36px; box-shadow: 0 8px 0 rgba(45,48,71,.1); padding: 28px 38px; }
+  .card h3 { margin: 0 0 8px; font-size: 44px; }
+  .card p { font-size: 34px; }
+  code, .code { font-family: var(--mono); }
+  .code { background: #2d3047; color: #fff; border-radius: 28px; padding: 28px 36px; font-size: 40px; line-height: 1.6; box-shadow: 0 8px 0 rgba(0,0,0,.18); white-space: pre; }
+  .code .n { color: #ffd23f; } .code .eq { color: #ff9ecb; } .code .s { color: #7ee0a5; }
+  .code .num { color: #8fd3ff; } .code .c { color: #9aa0b8; } .code .op { color: #ff9ecb; }
+  .chip { display: inline-block; padding: 2px 18px; border-radius: 14px; font-family: var(--mono); font-size: 32px; font-weight: 700; color: #2d3047; }
+  .btn { font: inherit; font-size: 36px; font-weight: 700; padding: 14px 32px; border-radius: 24px; border: 4px solid var(--blue); background: #fff; color: var(--blue); cursor: pointer; box-shadow: 0 7px 0 var(--blue); transition: transform .08s, box-shadow .08s; }
+  .btn:hover { background: #eef5ff; }
+  .btn:active { transform: translateY(7px); box-shadow: 0 0 0 var(--blue); }
+  .btn.go { background: var(--accent); border-color: #c75c00; box-shadow: 0 7px 0 #c75c00; color: #fff; }
+  .btn.go:active { box-shadow: 0 0 0 #c75c00; }
+  .btn.on { background: var(--blue); color: #fff; }
+  .btn.sm { font-size: 30px; padding: 8px 22px; }
+  .btn.round { width: 84px; height: 84px; padding: 0; border-radius: 50%; font-size: 52px; line-height: 1; }
+  .float { animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-18px); } }
+  @keyframes pop { 0% { transform: translateX(-50%) scale(.4); } 70% { transform: translateX(-50%) scale(1.2); } 100% { transform: translateX(-50%) scale(1); } }
+
+  /* Kotak variabel */
+  .kotak { position: relative; width: 520px; flex: none; }
+  .kotak img { width: 100%; display: block; }
+  .kotak .isi { position: absolute; left: 50%; top: 2%; transform: translateX(-50%); min-width: 150px; max-width: 90%; text-align: center; background: #fff; border: 5px solid var(--purple); color: var(--purple); border-radius: 28px; padding: 6px 24px; font: 700 50px var(--mono); box-shadow: 0 6px 0 rgba(0,0,0,.15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kotak .isi.pop { animation: pop .4s; }
+  .kotak .label { position: absolute; left: 50%; top: 52%; transform: translateX(-50%); background: #fff; border: 4px dashed #8a5a14; border-radius: 14px; padding: 6px 22px; font: 700 38px var(--mono); color: #2d3047; white-space: nowrap; }
+
+  /* Robot */
+  .robot { position: relative; width: 420px; flex: none; text-align: center; }
+  .robot img { width: 330px; transition: filter .3s; }
+  .tag { display: block; margin: 8px auto 0; font-size: 28px; background: #fff; border: 3px solid #ffe0a3; border-radius: 16px; padding: 4px 14px; }
+  .tag small { color: var(--muted); font-family: var(--mono); font-size: 22px; display: block; }
+  input[type=text] { font: inherit; font-size: 34px; padding: 8px 18px; border-radius: 18px; border: 4px solid #d9d9ef; width: 100%; background: #fff; color: var(--fg); }
+  input[type=text]:focus { outline: none; border-color: var(--purple); }
+  label.f { display: block; font-family: var(--mono); font-size: 28px; color: var(--muted); margin: 10px 0 4px; }
+
+  /* Kartu operasi */
+  .ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  .op-card { text-align: center; padding: 22px 16px; }
+  .op-card .sym { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 8px; font-size: 64px; font-weight: 700; color: #fff; }
+  .op-card .code { font-size: 32px; padding: 14px 10px; margin-top: 10px; text-align: center; }
+
+  /* Simulasi */
+  .sim { display: flex; gap: 40px; flex: 1; min-height: 0; }
+  .sim .left { width: 700px; flex: none; display: flex; flex-direction: column; gap: 18px; justify-content: center; }
+  .stepper { display: flex; align-items: center; gap: 18px; }
+  .stepper .name { font: 700 34px var(--mono); width: 230px; }
+  .stepper .val { font: 700 64px var(--mono); width: 110px; text-align: center; color: var(--purple); }
+  .opsel { display: flex; gap: 14px; }
+  .opsel .btn { width: 120px; height: 100px; padding: 0; font-size: 64px; }
+  .sim .right { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  #visual { flex: 1; background: #fff; border: 4px solid #ffe0a3; border-radius: 32px; padding: 18px 24px; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px 12px; overflow: hidden; min-height: 0; }
+  #visual .ap { width: 78px; height: 78px; }
+  #visual .ap.b { filter: hue-rotate(95deg) saturate(1.4); }
+  #visual .ap.gone { opacity: .22; filter: grayscale(1); }
+  #visual .grp { display: flex; flex-wrap: wrap; width: 190px; gap: 2px; padding: 8px; border: 4px dashed #8a5a14; border-radius: 18px; justify-content: center; }
+  #visual .grp .ap { width: 38px; height: 38px; }
+  #visual .pie { flex: none; width: 150px; height: 150px; }
+  #visual .msg { font-size: 40px; color: var(--muted); text-align: center; width: 100%; }
+  #explain { font-size: 36px; min-height: 100px; }
+
+  /* Kuis */
+  .quiz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; flex: 1; min-height: 0; }
+  .q { display: flex; flex-direction: column; gap: 14px; padding: 24px 28px; }
+  .q .qn { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--pink); color: #fff; font-size: 34px; font-weight: 700; }
+  .q h3 { font-size: 46px; margin: 0; }
+  .q .btn { font-size: 34px; text-align: left; padding: 12px 20px; border-width: 4px; border-radius: 20px; box-shadow: 0 5px 0 var(--blue); line-height: 1.25; }
+  .q .btn.ok  { background: #d8f7e8; border-color: var(--ok);  color: #0f6b43; box-shadow: 0 5px 0 var(--ok); }
+  .q .btn.bad { background: #ffe0e0; border-color: var(--bad); color: #a31f1f; box-shadow: 0 5px 0 var(--bad); }
+  .q .fb { font-size: 32px; min-height: 90px; }
+  .score { display: flex; align-items: center; gap: 18px; }
+  .score img { width: 64px; height: 64px; transition: filter .3s, opacity .3s; }
+  .score img.off { filter: grayscale(1); opacity: .3; }
+  .score p { font-size: 36px; }
+
+  /* Catatan (sticky notes) */
+  .notes { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 36px; flex: 1; align-items: start; padding-top: 14px; min-height: 0; }
+  .note { position: relative; padding: 50px 36px 30px; font-size: 36px; line-height: 1.35; color: #3b3320; border-radius: 6px; box-shadow: 0 10px 0 rgba(0,0,0,.1); }
+  .note::before { content: ""; position: absolute; top: -18px; left: 50%; width: 140px; height: 40px; transform: translateX(-50%) rotate(-3deg); background: rgba(255,255,255,.65); border: 2px solid rgba(0,0,0,.08); }
+  .note.y { background: #fff3a3; transform: rotate(-1.5deg); }
+  .note.g { background: #c9f3d5; transform: rotate(1.2deg); }
+  .note.p { background: #ffd3e4; transform: rotate(-.8deg); }
+  .note h3 { margin: 0 0 16px; font-size: 46px; }
+  .note ol, .note ul { margin: 0; padding-left: 44px; display: grid; gap: 14px; }
+  .note li { font-size: 36px; }
+  .note code { background: rgba(0,0,0,.08); padding: 0 8px; border-radius: 8px; font-size: 32px; white-space: nowrap; }
+  .note table, .note tbody, .note tr, .note td { display: block; }
+  .note tr { padding: 7px 0; border-bottom: 2px dashed rgba(0,0,0,.18); }
+  .note tr:last-child { border-bottom: 0; }
+  .note td:first-child { font-size: 28px; font-weight: 700; }
+  .note small { font-size: 24px; color: #6b5d2f; }
+  .no { color: var(--bad); font-weight: 700; } .yes { color: #0f6b43; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Sampul -->
+  <section class="slide" id="awal" style="justify-content: flex-start">
+    <div class="split">
+      <div class="grow">
+        <h1 data-anim="fade-up">Belajar<br>Variabel!</h1>
+        <p data-anim="fade-up" style="--delay:.2s;margin-top:20px">Ayo kenalan dengan <b class="hl">kotak ajaib</b> di dalam komputer bersama Robo.</p>
+        <div class="row" style="margin-top:40px;--delay:.5s" data-anim="zoom" data-interactive>
+          <button class="btn go" data-goto="apa">Mulai ▶</button>
+        </div>
+        <p class="muted" style="font-size:28px;margin-top:28px">Tekan → atau klik layar untuk lanjut · Esc untuk keluar</p>
+      </div>
+      <img class="float" src="assets/robo.svg" alt="Robo si robot" style="width:520px;flex:none" data-anim="zoom" />
+    </div>
+  </section>
+
+  <!-- 2. Apa itu variabel -->
+  <section class="slide" id="apa">
+    <span class="topic"><i>1</i> Apa itu variabel?</span>
+    <h2 data-anim="fade-up">Variabel itu seperti <b class="hl">kotak berlabel</b> 📦</h2>
+    <div class="split">
+      <div class="kotak" data-anim="zoom">
+        <img src="assets/kotak.svg" alt="Kotak">
+        <div class="isi">"Robo"</div>
+        <div class="label">nama_robot</div>
+      </div>
+      <div class="grow" style="display:grid;gap:22px">
+        <div class="card" data-anim="slide-left" style="--delay:.15s"><h3>🏷️ Punya nama</h3><p>Label di kotak, supaya komputer tahu kotak yang mana.</p></div>
+        <div class="card" data-anim="slide-left" style="--delay:.3s"><h3>🎁 Punya isi</h3><p>Isinya bisa tulisan, angka, atau yang lain.</p></div>
+        <div class="card" data-anim="slide-left" style="--delay:.45s"><h3>✏️ Isinya boleh diganti</h3><p>Namanya <b>variabel</b> karena isinya bisa <b>bervariasi</b> (berubah-ubah)!</p></div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 3. Cara kerja -->
+  <section class="slide" id="cara">
+    <span class="topic"><i>2</i> Bagaimana variabel bekerja?</span>
+    <h2>Coba isi kotaknya sendiri! 👇</h2>
+    <div class="split" data-interactive>
+      <div class="kotak" style="width:480px">
+        <img src="assets/kotak.svg" alt="Kotak skor">
+        <div class="isi" id="k-isi">?</div>
+        <div class="label">skor</div>
+      </div>
+      <div class="grow" style="display:grid;gap:20px">
+        <div class="row">
+          <button class="btn" id="b5">skor = 5</button>
+          <button class="btn" id="b10">skor = 10</button>
+          <button class="btn go" id="bplus">skor = skor + 1</button>
+          <button class="btn sm" id="bclear">Kosongkan</button>
+        </div>
+        <div class="code" id="k-code"><span class="c"># tekan tombol di atas</span></div>
+        <div class="card"><p id="k-note">Komputer menyimpan isi variabel di <b>memori</b>. Kotak <b>skor</b> sekarang masih kosong.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Deklarasi: robot -->
+  <section class="slide" id="robot">
+    <span class="topic"><i>3</i> Membuat variabel sesuai kebutuhan</span>
+    <h2>Yuk, buat variabel untuk <b class="hl">robot</b> 🤖</h2>
+    <div class="split" data-interactive>
+      <div class="grow" style="display:grid;gap:6px;align-content:center">
+        <label class="f" for="in-nama">Nama robot</label>
+        <input id="in-nama" type="text" maxlength="14" autocomplete="off">
+        <label class="f" for="in-email">Email robot</label>
+        <input id="in-email" type="text" maxlength="28" autocomplete="off" spellcheck="false">
+        <label class="f">Jenis robot</label>
+        <div class="row" id="jenis-btns">
+          <button class="btn sm" data-jenis="Penolong">Penolong</button>
+          <button class="btn sm" data-jenis="Penjaga">Penjaga</button>
+          <button class="btn sm" data-jenis="Pelukis">Pelukis</button>
+        </div>
+        <div class="code" id="robot-code" style="margin-top:16px;font-size:34px"></div>
+        <p style="font-size:30px;margin-top:6px"><span class="chip" style="background:#ffd23f">nama_variabel</span> = <span class="chip" style="background:#7ee0a5">isi / nilai</span> &nbsp;(tulisan ditandai <b>"tanda kutip"</b>)</p>
+      </div>
+      <div class="robot">
+        <img id="robot-img" src="assets/robo.svg" alt="Robot">
+        <span class="tag" id="tag-nama"></span>
+        <span class="tag" id="tag-email"></span>
+        <span class="tag" id="tag-jenis"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Variabel angka -->
+  <section class="slide" id="angka">
+    <span class="topic"><i>4</i> Variabel angka</span>
+    <h2 data-anim="fade-up">Variabel angka bisa <b class="hl">dihitung</b>! 🧮</h2>
+    <div class="row" style="gap:36px;align-items:stretch">
+      <div class="code grow" data-anim="fade-up" style="--delay:.1s;font-size:36px"><span class="n">jumlah_apel</span> <span class="eq">=</span> <span class="num">5</span>      <span class="c"># bilangan bulat</span>
+<span class="n">berat_apel</span> <span class="eq">=</span> <span class="num">2.5</span>    <span class="c"># bilangan desimal</span></div>
+      <div style="display:flex;gap:6px;align-items:center;--delay:.2s" data-anim="zoom">
+        <img src="assets/apel.svg" alt="" style="width:90px"><img src="assets/apel.svg" alt="" style="width:90px"><img src="assets/apel.svg" alt="" style="width:90px">
+      </div>
+    </div>
+    <p data-anim="fade-up" style="--delay:.2s">Angka tidak pakai tanda kutip. Komputer bisa menghitung dengan empat operasi:</p>
+    <div class="ops">
+      <div class="card op-card" data-anim="fade-up" style="--delay:.3s"><div class="sym" style="background:var(--green)">+</div><h3>Tambah</h3><div class="code">5 + 3 → <span class="num">8</span></div></div>
+      <div class="card op-card" data-anim="fade-up" style="--delay:.4s"><div class="sym" style="background:var(--pink)">−</div><h3>Kurang</h3><div class="code">5 - 3 → <span class="num">2</span></div></div>
+      <div class="card op-card" data-anim="fade-up" style="--delay:.5s"><div class="sym" style="background:var(--blue)">×</div><h3>Kali</h3><div class="code">5 * 3 → <span class="num">15</span></div></div>
+      <div class="card op-card" data-anim="fade-up" style="--delay:.6s"><div class="sym" style="background:var(--accent)">÷</div><h3>Bagi</h3><div class="code">6 / 4 → <span class="num">1.5</span></div></div>
+    </div>
+  </section>
+
+  <!-- 6. Simulasi -->
+  <section class="slide" id="simulasi">
+    <span class="topic"><i>5</i> Simulasi hitung-hitungan</span>
+    <div class="sim" data-interactive>
+      <div class="left">
+        <div class="stepper"><span class="name">angka_a</span>
+          <button class="btn round" id="a-minus">−</button><span class="val" id="va">5</span><button class="btn round" id="a-plus">+</button></div>
+        <div class="stepper"><span class="name">angka_b</span>
+          <button class="btn round" id="b-minus">−</button><span class="val" id="vb">3</span><button class="btn round" id="b-plus">+</button></div>
+        <div class="opsel" id="opsel">
+          <button class="btn on" data-op="+">+</button>
+          <button class="btn" data-op="-">−</button>
+          <button class="btn" data-op="*">×</button>
+          <button class="btn" data-op="/">÷</button>
+        </div>
+        <div class="code" id="sim-code" style="font-size:36px"></div>
+      </div>
+      <div class="right">
+        <div id="visual"></div>
+        <div class="card" style="padding:16px 28px"><p id="explain"></p></div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 7. Kuis -->
+  <section class="slide" id="kuis">
+    <span class="topic"><i>6</i> Kuis seru</span>
+    <div class="quiz" data-interactive id="quiz">
+      <div class="card q" data-q="q1">
+        <span class="qn">1</span><h3>Apa itu variabel?</h3>
+        <button class="btn" data-opt="a">Kotak berlabel untuk menyimpan nilai</button>
+        <button class="btn" data-opt="b">Nama hari libur</button>
+        <button class="btn" data-opt="c">Tombol di keyboard</button>
+        <div class="fb"></div>
+      </div>
+      <div class="card q" data-q="q2">
+        <span class="qn">2</span><h3>Bagaimana variabel bekerja?</h3>
+        <button class="btn" data-opt="a">Isinya tidak boleh diganti</button>
+        <button class="btn" data-opt="b">Diberi nama, diisi nilai, lalu dipakai atau diganti</button>
+        <button class="btn" data-opt="c">Hilang kalau dipanggil</button>
+        <div class="fb"></div>
+      </div>
+      <div class="card q" data-q="q3">
+        <span class="qn">3</span><h3>Mana contoh variabel?</h3>
+        <button class="btn" data-opt="a"><code>5 + 3</code></button>
+        <button class="btn" data-opt="b"><code>nama_robot = "Robo"</code></button>
+        <button class="btn" data-opt="c"><code>"Halo!"</code></button>
+        <div class="fb"></div>
+      </div>
+    </div>
+    <div class="score" data-interactive>
+      <span id="stars"></span><p id="score-text">Pilih jawaban di setiap pertanyaan!</p>
+      <button class="btn sm" id="quiz-reset">Coba lagi</button>
+    </div>
+  </section>
+
+  <section class="slide">
+    <span class="topic"><i>6</i> Kuis seru</span>
+    <div class="quiz" data-interactive>
+      <div class="card q" data-q="q1">
+        <span class="qn">1</span><h3>Apa itu variabel?</h3>
+        <button class="btn" data-opt="a">Kotak berlabel untuk menyimpan nilai</button>
+        <button class="btn" data-opt="b">Nama hari libur</button>
+        <button class="btn" data-opt="c">Tombol di keyboard</button>
+        <div class="fb"></div>
+      </div>
+      <div class="card q" data-q="q2">
+        <span class="qn">2</span><h3>Bagaimana variabel bekerja?</h3>
+        <button class="btn" data-opt="a">Isinya tidak boleh diganti</button>
+        <button class="btn" data-opt="b">Diberi nama, diisi nilai, lalu dipakai atau diganti</button>
+        <button class="btn" data-opt="c">Hilang kalau dipanggil</button>
+        <div class="fb"></div>
+      </div>
+      <div class="card q" data-q="q3">
+        <span class="qn">3</span><h3>Mana contoh variabel?</h3>
+        <button class="btn" data-opt="a"><code>5 + 3</code></button>
+        <button class="btn" data-opt="b"><code>nama_robot = "Robo"</code></button>
+        <button class="btn" data-opt="c"><code>"Halo!"</code></button>
+        <div class="fb"></div>
+      </div>
+    </div>
+    <div class="score" data-interactive>
+      <span></span><p>Pilih jawaban di setiap pertanyaan!</p>
+      <button class="btn sm">Coba lagi</button>
+    </div>
+  </section>
+
+  <!-- 8. Catatan -->
+
+
+  <div id="progress"></div>
+</div>
+
+<script>
+/* ===== ENGINE: navigasi, lompat slide, media, state ===== */
+(function () {
+  var stage = document.getElementById('stage');
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var bar = document.getElementById('progress');
+  var cur = -1;
+
+  // State persisten: pakai window.deckState dari aplikasi; fallback memori (mis. dibuka di browser biasa).
+  var memory = {};
+  var state = window.deckState || {
+    ready: Promise.resolve(),
+    get: function (k, d) { return k in memory ? memory[k] : d; },
+    set: function (k, v) { memory[k] = v; }
+  };
+
+  function fit() {
+    var s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  function stopMedia(slide) {
+    slide.querySelectorAll('video,audio').forEach(function (m) { m.pause(); });
+  }
+  function startMedia(slide) {
+    slide.querySelectorAll('video[data-autoplay],audio[data-autoplay]').forEach(function (m) {
+      m.currentTime = 0; var p = m.play(); if (p && p.catch) p.catch(function () {});
+    });
+  }
+  function index(target) {
+    if (typeof target === 'number') return target;
+    var byId = slides.findIndex(function (s) { return s.id === target; });
+    if (byId >= 0) return byId;
+    var n = parseInt(target, 10);
+    return isNaN(n) ? -1 : n - 1;
+  }
+
+  function goto(target) {
+    var n = index(target);
+    if (n < 0 || n >= slides.length) return;
+    if (cur >= 0 && cur !== n) { slides[cur].classList.remove('active'); stopMedia(slides[cur]); }
+    var changed = n !== cur;
+    cur = n;
+    var slide = slides[cur];
+    slide.classList.add('active');
+    bar.style.width = ((cur + 1) / slides.length * 100) + '%';
+    history.replaceState(null, '', '#' + (slide.id || cur + 1));
+    if (changed) {
+      startMedia(slide);
+      document.dispatchEvent(new CustomEvent('slidechange', { detail: { index: cur, id: slide.id, slide: slide } }));
+    }
+  }
+  function next() { goto(cur + 1); }
+  function prev() { goto(cur - 1); }
+
+  addEventListener('resize', fit);
+  addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter': next(); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': prev(); break;
+      case 'Home': goto(0); break;
+      case 'End': goto(slides.length - 1); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+  addEventListener('click', function (e) {
+    var jump = e.target.closest('[data-goto]');
+    if (jump) { goto(jump.getAttribute('data-goto')); return; }
+    // Elemen interaktif menangani kliknya sendiri; tidak memajukan slide.
+    if (e.target.closest('a,button,input,select,textarea,label,video,audio,[data-interactive]')) return;
+    if (e.clientX > innerWidth / 3) next(); else prev();
+  });
+
+  // API untuk script buatan sendiri / AI.
+  window.Deck = {
+    next: next, prev: prev, goto: function (t) { goto(t); },
+    get current() { return cur; }, state: state,
+    on: function (fn) { document.addEventListener('slidechange', function (e) { fn(e.detail); }); }
+  };
+
+  fit();
+  var start = (location.hash || '#1').slice(1);
+  state.ready.then(function () {
+    goto(index(start) >= 0 ? index(start) : 0);
+    document.dispatchEvent(new CustomEvent('deckready'));
+  });
+})();
+</script>
+
+<script>
+/* ===== Interaksi presentasi "Belajar Variabel" ===== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- Slide 3: kotak skor ---------- */
+  var skor = null;
+  function showSkor(code, note) {
+    var el = $('k-isi');
+    el.textContent = skor === null ? '?' : skor;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    $('k-code').innerHTML = code;
+    $('k-note').innerHTML = note;
+  }
+  $('b5').addEventListener('click', function () {
+    skor = 5;
+    showSkor('<span class="n">skor</span> <span class="eq">=</span> <span class="num">5</span>', 'Komputer <b>memasukkan 5</b> ke kotak <b>skor</b>. Kalau sudah ada isinya, isi lama diganti.');
+  });
+  $('b10').addEventListener('click', function () {
+    skor = 10;
+    showSkor('<span class="n">skor</span> <span class="eq">=</span> <span class="num">10</span>', 'Isi kotak <b>skor</b> diganti jadi <b>10</b>. Namanya tetap <b>skor</b>!');
+  });
+  $('bplus').addEventListener('click', function () {
+    var code = '<span class="n">skor</span> <span class="eq">=</span> <span class="n">skor</span> <span class="op">+</span> <span class="num">1</span>';
+    if (skor === null) {
+      $('k-code').innerHTML = code;
+      $('k-note').innerHTML = 'Oops! Kotak <b>skor</b> masih kosong. Isi dulu dengan <b>skor = 5</b> ya.';
+      return;
+    }
+    skor = skor + 1;
+    showSkor(code, 'Komputer <b>mengambil isi lama</b>, menambah 1, lalu <b>menyimpannya lagi</b>. Sekarang skor = <b>' + skor + '</b>.');
+  });
+  $('bclear').addEventListener('click', function () {
+    skor = null;
+    showSkor('<span class="c"># kotak dikosongkan</span>', 'Kotak <b>skor</b> kosong lagi.');
+  });
+
+  /* ---------- Slide 4: robot (tersimpan) ---------- */
+  var JENIS = { Penolong: 0, Penjaga: 250, Pelukis: 130 };
+  var robot = { nama: 'Robo', email: 'robo@robot.id', jenis: 'Penolong' };
+  function renderRobot() {
+    $('robot-code').innerHTML =
+      '<span class="n">nama_robot</span> <span class="eq">=</span> <span class="s">"' + esc(robot.nama) + '"</span>\n' +
+      '<span class="n">email_robot</span> <span class="eq">=</span> <span class="s">"' + esc(robot.email) + '"</span>\n' +
+      '<span class="n">jenis_robot</span> <span class="eq">=</span> <span class="s">"' + esc(robot.jenis) + '"</span>';
+    $('tag-nama').innerHTML = '<small>nama_robot</small>' + esc(robot.nama || '(kosong)');
+    $('tag-email').innerHTML = '<small>email_robot</small>' + esc(robot.email || '(kosong)');
+    $('tag-jenis').innerHTML = '<small>jenis_robot</small>' + esc(robot.jenis);
+    $('robot-img').style.filter = 'hue-rotate(' + JENIS[robot.jenis] + 'deg)';
+    document.querySelectorAll('#jenis-btns .btn').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.jenis === robot.jenis);
+    });
+  }
+  function saveRobot() { Deck.state.set('robot', robot); renderRobot(); }
+  $('in-nama').addEventListener('input', function (e) { robot.nama = e.target.value; saveRobot(); });
+  $('in-email').addEventListener('input', function (e) { robot.email = e.target.value; saveRobot(); });
+  document.querySelectorAll('#jenis-btns .btn').forEach(function (b) {
+    b.addEventListener('click', function () { robot.jenis = b.dataset.jenis; saveRobot(); });
+  });
+
+  /* ---------- Slide 6: simulasi ---------- */
+  var A = 5, B = 3, OP = '+';
+  var SYM = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+  function gcd(x, y) { return y === 0 ? x : gcd(y, x % y); }
+  function apples(n, cls) { var s = ''; for (var i = 0; i < n; i++) s += '<img class="ap ' + (cls || '') + '" src="assets/apel.svg" alt="">'; return s; }
+  function pie(filled, total) {
+    var s = '<svg class="pie" viewBox="0 0 100 100" width="120" height="120"><circle cx="50" cy="50" r="48" fill="#e9a23b"/>';
+    if (total === 1) {
+      s += '<circle cx="50" cy="50" r="42" fill="' + (filled ? '#ffcf5c' : '#fff3d6') + '"/>';
+      if (filled) s += '<circle cx="36" cy="40" r="5" fill="#e63946"/><circle cx="62" cy="58" r="5" fill="#e63946"/>';
+    } else {
+      for (var i = 0; i < total; i++) {
+        var a0 = (-90 + i * 360 / total) * Math.PI / 180, a1 = (-90 + (i + 1) * 360 / total) * Math.PI / 180;
+        var x0 = 50 + 42 * Math.cos(a0), y0 = 50 + 42 * Math.sin(a0), x1 = 50 + 42 * Math.cos(a1), y1 = 50 + 42 * Math.sin(a1);
+        var on = i < filled;
+        s += '<path d="M50 50 L' + x0 + ' ' + y0 + ' A42 42 0 ' + (360 / total > 180 ? 1 : 0) + ' 1 ' + x1 + ' ' + y1 + ' Z" fill="' + (on ? '#ffcf5c' : '#fff3d6') + '" stroke="#e9a23b" stroke-width="2"/>';
+        if (on) { var m = (a0 + a1) / 2; s += '<circle cx="' + (50 + 26 * Math.cos(m)) + '" cy="' + (50 + 26 * Math.sin(m)) + '" r="4.5" fill="#e63946"/>'; }
+      }
+    }
+    return s + '</svg>';
+  }
+  function renderSim() {
+    if (OP === '/' && B < 1) B = 1;
+    $('va').textContent = A; $('vb').textContent = B;
+    document.querySelectorAll('#opsel .btn').forEach(function (b) { b.classList.toggle('on', b.dataset.op === OP); });
+    var res = OP === '+' ? A + B : OP === '-' ? A - B : OP === '*' ? A * B : A / B;
+    var shown = Number.isInteger(res) ? res : parseFloat(res.toFixed(2));
+    $('sim-code').innerHTML =
+      '<span class="n">angka_a</span> <span class="eq">=</span> <span class="num">' + A + '</span>\n' +
+      '<span class="n">angka_b</span> <span class="eq">=</span> <span class="num">' + B + '</span>\n' +
+      '<span class="n">hasil</span> <span class="eq">=</span> <span class="n">angka_a</span> <span class="op">' + OP + '</span> <span class="n">angka_b</span>\n' +
+      '<span class="c"># hasil berisi</span> <span class="num">' + shown + '</span>';
+
+    var v = '', ex = '';
+    if (OP === '+') {
+      v = A + B === 0 ? '<div class="msg">Kotaknya kosong (0)</div>' : apples(A) + apples(B, 'b');
+      ex = A + ' + ' + B + ' = <b>' + shown + '</b>. Apel merah ' + A + ' digabung apel hijau ' + B + '.';
+    } else if (OP === '-') {
+      if (B <= A) { v = apples(A - B) + apples(B, 'gone'); if (A === 0) v = '<div class="msg">Tidak ada apel (0)</div>'; ex = A + ' − ' + B + ' = <b>' + shown + '</b>. Apel yang pudar ' + B + ' diambil, tersisa ' + shown + '.'; }
+      else { v = apples(A, 'gone') + '<div class="msg">Apelnya habis, masih kurang ' + (B - A) + '. Hasilnya <b>' + shown + '</b> (angka negatif).</div>'; ex = A + ' − ' + B + ' = <b>' + shown + '</b>. Variabel boleh berisi angka negatif!'; }
+    } else if (OP === '*') {
+      var g = ''; for (var i = 0; i < A; i++) g += '<div class="grp">' + apples(B) + '</div>';
+      v = A === 0 || B === 0 ? '<div class="msg">Hasilnya 0, tidak ada apel.</div>' : g;
+      ex = A + ' × ' + B + ' = <b>' + shown + '</b>. Ada ' + A + ' kantong, tiap kantong berisi ' + B + ' apel.';
+    } else {
+      var whole = Math.floor(A / B), rem = A % B;
+      if (A === 0) v = '<div class="msg">0 pizza</div>';
+      else { for (var j = 0; j < whole; j++) v += pie(B, B); if (rem) v += pie(rem, B); }
+      var frac = A + '/' + B, g2 = gcd(A, B);
+      var mixed = rem === 0 ? '' : (whole ? whole + ' ' : '') + rem + '/' + B + (gcd(rem, B) > 1 ? ' = ' + (whole ? whole + ' ' : '') + (rem / gcd(rem, B)) + '/' + (B / gcd(rem, B)) : '');
+      ex = A + ' ÷ ' + B + ' = <b>' + shown + '</b>. Pecahannya <b>' + frac + '</b>' + (rem ? ' = ' + mixed : '') + ' pizza.' + (B === 1 ? ' (Tidak bisa dibagi 0!)' : '');
+    }
+    $('visual').innerHTML = v;
+    $('explain').innerHTML = ex;
+  }
+  function bind(id, fn) { $(id).addEventListener('click', function () { fn(); renderSim(); }); }
+  bind('a-plus', function () { A = Math.min(10, A + 1); });
+  bind('a-minus', function () { A = Math.max(0, A - 1); });
+  bind('b-plus', function () { B = Math.min(10, B + 1); });
+  bind('b-minus', function () { B = Math.max(OP === '/' ? 1 : 0, B - 1); });
+  document.querySelectorAll('#opsel .btn').forEach(function (b) {
+    b.addEventListener('click', function () { OP = b.dataset.op; renderSim(); });
+  });
+
+  /* ---------- Slide 7: kuis (tersimpan) ---------- */
+  var KEY = { q1: 'a', q2: 'b', q3: 'b' };
+  var WHY = {
+    q1: 'Variabel adalah kotak berlabel yang menyimpan nilai.',
+    q2: 'Variabel diberi nama, diisi nilai, lalu bisa dipakai atau diganti.',
+    q3: '<code>nama_robot = "Robo"</code> punya nama, tanda = , dan isi.'
+  };
+  var answers = {};
+  function renderQuiz() {
+    var right = 0, answered = 0;
+    document.querySelectorAll('#quiz .q').forEach(function (card) {
+      var q = card.dataset.q, a = answers[q];
+      card.querySelectorAll('[data-opt]').forEach(function (b) {
+        var picked = a === b.dataset.opt;
+        b.classList.toggle('ok', picked && a === KEY[q]);
+        b.classList.toggle('bad', picked && a !== KEY[q]);
+      });
+      var fb = card.querySelector('.fb');
+      if (!a) fb.innerHTML = '';
+      else { answered++; if (a === KEY[q]) { right++; fb.innerHTML = '🎉 <b>Benar!</b> ' + WHY[q]; } else fb.innerHTML = '🤔 Belum tepat, coba lagi!'; }
+    });
+    var s = ''; for (var i = 0; i < 3; i++) s += '<img class="' + (i < right ? '' : 'off') + '" src="assets/bintang.svg" alt="">';
+    $('stars').innerHTML = s;
+    $('score-text').textContent = right === 3 ? 'Hebat! Semua benar! 🏆' : answered ? right + ' dari 3 benar.' : 'Pilih jawaban di setiap pertanyaan!';
+  }
+  document.querySelectorAll('#quiz [data-opt]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      answers[b.closest('.q').dataset.q] = b.dataset.opt;
+      Deck.state.set('kuis', answers);
+      renderQuiz();
+    });
+  });
+  $('quiz-reset').addEventListener('click', function () { answers = {}; Deck.state.set('kuis', answers); renderQuiz(); });
+
+  /* ---------- Muat data tersimpan ---------- */
+  renderSim(); renderQuiz(); renderRobot(); showSkor('<span class="c"># tekan tombol di atas</span>', 'Komputer menyimpan isi variabel di <b>memori</b>. Kotak <b>skor</b> sekarang masih kosong.');
+  Deck.state.ready.then(function () {
+    var r = Deck.state.get('robot'); if (r) robot = r;
+    answers = Deck.state.get('kuis') || {};
+    $('in-nama').value = robot.nama; $('in-email').value = robot.email;
+    renderRobot(); renderQuiz();
+  });
+  $('in-nama').value = robot.nama; $('in-email').value = robot.email;
+})();
+</script>
+</body>
+</html>

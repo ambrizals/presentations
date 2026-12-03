@@ -1,0 +1,93 @@
+# Architecture
+
+Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) for creating, editing and presenting slide decks that are **plain HTML files**. AI can write the decks, and people can edit them visually or as code. There is no login and no server: everything lives in a folder the user chooses.
+
+```
+┌────────────────────────── Tauri window (webview, Vue 3) ──────────────────────────┐
+│  Views: Home · Studio · Viewer            Settings modal (General, AI)            │
+│                                                                                   │
+│  ┌ Studio ───────────────────────────────────────────────────────────────────┐    │
+│  │ Activity bar │ side panel (AI chat | slide rail) │ preview │ Design | code │    │
+│  └─────────────────────────────────────────┬────────────────┬────────────────┘    │
+│                          postMessage (validated)             │ invoke / Channel    │
+│                                  │                           │                     │
+│   ┌─ sandboxed <iframe> ─────────▼──────┐                    ▼                     │
+│   │ the deck: slide://…/index.html      │      ┌──── Rust (src-tauri/src) ───────┐ │
+│   │ + injected bridge (+ editor script) │◄─────│ protocol  deck  library  state  │ │
+│   └─────────────────────────────────────┘ file │ ai  watcher  error  (lib.rs)    │ │
+│                                           reads └───────────────┬─────────────────┘ │
+└──────────────────────────────────────────────────────────────────┼─────────────────┘
+                                                                    ▼
+                     library folder / <deck>/{index.html, meta.json, assets/, .studio/}
+                     app settings (settings.json, state.json) · OS Keychain (API keys)
+```
+
+## Source of truth
+
+`<deck>/index.html` on disk is the only source of truth. The AI, the code editor, the visual editor and any external editor all end up writing that file; the preview always loads it from disk through the `slide://` protocol. Before an AI or restore write, the previous content is snapshotted to `<deck>/.studio/history/` (30 kept; rapid manual autosaves are throttled to one snapshot per 30 s).
+
+A deck is a folder in the library:
+
+```
+<library>/<deck-id>/
+  index.html       required; slides are <section class="slide"> inside <div id="stage">
+  meta.json        optional (title, description, author, date, thumbnail)
+  assets/          images, video, audio, svg, css, js
+  .studio/         app data, hidden from the library scan
+    history/       snapshots  <timestamp>-<ai|manual|restore>.html
+    threads/       index.json + <tid>.json (chat sessions)
+```
+
+App-wide data is in the Tauri store files `settings.json` (`library_path`, `ai`, `language`) and `state.json` (per-deck viewer state). API keys are in the OS Keychain only.
+
+## The `slide://` protocol
+
+`src-tauri/src/protocol.rs` registers a custom scheme (`slide://localhost/<id>/<file>`, on Windows `http://slide.localhost/…`). It maps URL paths to files inside the library with a hard containment check (canonicalize + `starts_with(root)`, rejects `..`, `%2e%2e` and symlinks that escape), sets `Cache-Control: no-store`, and supports HTTP **Range** requests (needed for video/audio in WKWebView).
+
+`index.html` is rewritten on the fly: a bridge script is injected right after `<head>`. The `?mode=` query chooses what is injected:
+
+| Query | Used by | Injected |
+|---|---|---|
+| (none) | Viewer, "View" mode | Bridge only: persistent state (`window.deckState`), Esc → exit, slide-change reports, `deck:goto`. |
+| `?mode=edit` | Studio preview in "Edit" mode | Bridge + `editor.js` (element selection, direct text editing, live style updates). |
+| `?mode=thumb` | Slide rail thumbnails | Inert variant: no messaging, animations/transitions off, media muted/stopped, pointer events off. |
+
+Presentations are untrusted content, so the iframe uses `sandbox="allow-scripts"` **without** `allow-same-origin` (an opaque origin): it cannot touch the app, storage or network of the host.
+
+## Host ↔ iframe messages
+
+The host only accepts messages whose `event.source` is its own iframe (`src/composables/usePresentationBridge.ts`).
+
+| Direction | Message | Purpose |
+|---|---|---|
+| iframe → host | `state:load`, `state:set` | Persistent deck state (answered by `state:loaded`). In the Studio it lives in memory only. |
+| iframe → host | `exit` | Esc pressed (Viewer returns to the list). |
+| iframe → host | `slide` `{hash}` | The active slide changed (keeps the position across reloads, drives the slide rail). |
+| iframe → host | `edit:ready`, `edit:select`, `edit:editing`, `edit:text`, `edit:key` | Visual editor events (Edit mode only). Treated as **untrusted**: validated and re-checked against the source. |
+| host → iframe | `state:loaded` `{state}` | Initial state. |
+| host → iframe | `deck:goto` `{hash}` | Jump to a slide (id or number). |
+| host → iframe | `edit:apply`, `edit:theme`, `edit:reselect`, `edit:format`, `edit:blur` | Apply a validated change live, reselect after a reload, toggle B/I/U while typing, clear the selection. |
+
+Messages must be **plain objects**: `postMessage` cannot clone Vue reactive proxies (`DataCloneError`). `useDeckEditor` copies every outgoing message through JSON for this reason.
+
+## Frontend structure
+
+- **Views** (`src/views/`): `HomeView` (library grid), `StudioView` (the editor shell), `ViewerView` (fullscreen presenter). Routing is hash-based (`src/router.ts`).
+- **Composables** (`src/composables/`): state and logic without UI. Module-level singletons (`useLibrary`, `useAiConfig`, `useSettingsModal`) share state across components; per-deck composables (`useDeck`, `useDeckEditor`, `useThreads`, `useAiChat`) are created by `StudioView`.
+- **Lib** (`src/lib/`): framework-free helpers (source patching in `deckSource.ts`, validation in `styleProps.ts`, context budget in `context.ts`, …).
+- **i18n** (`src/i18n/`): `vue-i18n` with English as the source language; see [`i18n.md`](i18n.md).
+
+Window chrome: the title bar is custom (`App.vue`); pages teleport their title and actions into `#tb-title` / `#tb-actions`. On macOS the overlay title bar style is used.
+
+## Backend structure
+
+`src-tauri/src/lib.rs` wires everything: plugins (dialog, store, opener), the `LibraryState`, the URI scheme and all commands ([`ipc-commands.md`](ipc-commands.md)). Modules: `library` (scan + metadata), `protocol` (slide scheme), `deck` (file operations, snapshots, assets, threads), `ai` (providers, streaming, prompts, compaction), `state` (viewer state merge), `watcher` (file watching), `error` (coded errors). Details in [`../src-tauri/src/README.md`](../src-tauri/src/README.md).
+
+## AI flow
+
+1. `useAiChat.send` builds the history from the active thread (only messages after the summary, trimmed to the token budget; compacting first when above 90 %).
+2. `ai_generate` (Rust) builds the system prompt (authoring guide + template + rules), appends the current `index.html` to the newest message, streams the reply over a `Channel`, then decides: a plain answer, or a change that is validated and written (`ai::decide` / `ai::apply_reply`).
+3. In **Ask** mode nothing is ever applied, whatever the model returns. In **Edit** mode the model decides whether the message is a question or a change.
+4. The frontend types the explanation into the chat while hiding the HTML block, then adopts the new HTML (preview reload, undo entry, snapshot for "Undo").
+
+See [`editing-pipeline.md`](editing-pipeline.md) for the visual editor and [`security.md`](security.md) for the trust model.

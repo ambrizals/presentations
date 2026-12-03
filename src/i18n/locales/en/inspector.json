@@ -1,0 +1,135 @@
+{
+  "undoTip": "Undo (Cmd/Ctrl+Z)",
+  "redoTip": "Redo (Shift+Cmd/Ctrl+Z)",
+  "tabs": {
+    "element": "Element",
+    "theme": "Theme"
+  },
+  "hint": "Click an element in the preview to change it. Double-click to type directly. Click an empty area to set up the slide.",
+  "generated": "This element was created by a script, so it cannot be edited visually. Ask for changes in the chat or edit the code tab.",
+  "kinds": {
+    "text": "Text",
+    "button": "Button",
+    "box": "Box",
+    "image": "Image",
+    "video": "Video",
+    "audio": "Audio",
+    "slide": "Slide"
+  },
+  "text": {
+    "title": "Text",
+    "font": "Font",
+    "size": "Size",
+    "style": "Style",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "align": "Align",
+    "color": "Color",
+    "lineHeight": "Line spacing"
+  },
+  "align": {
+    "left": "Align left",
+    "center": "Center",
+    "right": "Align right",
+    "justify": "Justify"
+  },
+  "box": {
+    "title": "Box",
+    "background": "Background",
+    "radius": "Corners",
+    "padding": "Padding",
+    "opacity": "Opacity"
+  },
+  "link": {
+    "title": "Link",
+    "goes": "Go to",
+    "none": "No destination",
+    "aria": "Destination slide"
+  },
+  "media": {
+    "image": "Image",
+    "video": "Video",
+    "file": "File",
+    "replace": "Replace…",
+    "width": "Width",
+    "full": "Full",
+    "auto": "Auto",
+    "radius": "Corners",
+    "fit": "Crop",
+    "fitAria": "Object fit",
+    "alt": "Alt text",
+    "altPlaceholder": "Describe the image",
+    "fits": {
+      "cover": "Fill (crop)",
+      "contain": "Fit all",
+      "fill": "Stretch"
+    }
+  },
+  "playback": {
+    "title": "Playback",
+    "controls": "Controls",
+    "shown": "Shown",
+    "hidden": "Hidden",
+    "autoplay": "Autoplay",
+    "autoplayOn": "Play when shown",
+    "off": "Off",
+    "loop": "Repeat",
+    "yes": "Yes",
+    "no": "No",
+    "muted": "Muted"
+  },
+  "slide": {
+    "title": "Slide",
+    "background": "Background",
+    "content": "Content",
+    "top": "Top",
+    "middle": "Middle",
+    "bottom": "Bottom"
+  },
+  "anim": {
+    "title": "Entrance animation",
+    "kind": "Type",
+    "delay": "Delay",
+    "seconds": "sec",
+    "none": "No animation",
+    "fade": "Fade in",
+    "up": "Rise",
+    "zoom": "Zoom",
+    "left": "Slide in from the right"
+  },
+  "actions": {
+    "up": "↑ Up",
+    "upTip": "Move up",
+    "down": "↓ Down",
+    "downTip": "Move down",
+    "duplicate": "Duplicate",
+    "duplicateTip": "Duplicate (Cmd/Ctrl+D)",
+    "remove": "Delete",
+    "removeTip": "Delete (Delete key)"
+  },
+  "theme": {
+    "empty": "This deck has no theme variables in {root}. Ask the AI to add them, or change styles per element.",
+    "colors": "Colors",
+    "fonts": "Fonts",
+    "names": {
+      "bg": "Background",
+      "fg": "Text",
+      "muted": "Muted text",
+      "accent": "Accent",
+      "ok": "Correct",
+      "bad": "Wrong",
+      "font": "Font"
+    }
+  },
+  "color": {
+    "pick": "Pick a color",
+    "none": "none",
+    "clear": "No color",
+    "clearShort": "None"
+  },
+  "number": {
+    "decrease": "Decrease",
+    "increase": "Increase"
+  }
+}

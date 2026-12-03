@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Halo!</title>
+<style>
+  :root {
+    --bg: #fff8e7; --fg: #2d3047; --muted: #6b7280; --accent: #ff7a00;
+    --ok: #22b573; --bad: #ef4444;
+    --font: "Chalkboard SE", "Comic Sans MS", "Trebuchet MS", system-ui, sans-serif;
+  }
+
+  /* ===== ENGINE (jangan diubah kecuali perlu) ===== */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+           transform-origin: center; background: var(--bg); color: var(--fg); overflow: hidden; }
+  .slide { position: absolute; inset: 0; padding: 120px 140px; display: none; flex-direction: column; justify-content: center; gap: 32px; }
+  .slide.active { display: flex; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .2s; }
+
+  /* Animasi masuk: data-anim="fade|fade-up|zoom|slide-left", jeda lewat style="--delay:.3s". */
+  .slide.active [data-anim] { animation: var(--anim, fade) .6s both; animation-delay: var(--delay, 0s); }
+  .slide.active [data-anim="fade"]       { --anim: a-fade; }
+  .slide.active [data-anim="fade-up"]    { --anim: a-fade-up; }
+  .slide.active [data-anim="zoom"]       { --anim: a-zoom; }
+  .slide.active [data-anim="slide-left"] { --anim: a-slide-left; }
+  @keyframes a-fade       { from { opacity: 0 } }
+  @keyframes a-fade-up    { from { opacity: 0; transform: translateY(40px) } }
+  @keyframes a-zoom       { from { opacity: 0; transform: scale(.85) } }
+  @keyframes a-slide-left { from { opacity: 0; transform: translateX(80px) } }
+
+  /* ===== GAYA PRESENTASI ===== */
+  #stage {
+    background:
+      radial-gradient(circle at 7% 12%, #ffe3b3 0 140px, transparent 141px),
+      radial-gradient(circle at 93% 88%, #cfe8ff 0 190px, transparent 191px),
+      radial-gradient(circle at 91% 10%, #ffd6e6 0 80px, transparent 81px),
+      var(--bg);
+  }
+  .slide {
+    padding: 90px 130px;
+    gap: 34px;
+    justify-content: center;
+  }
+  h1 { margin: 0; color: #7c5cff; font-size: 150px; line-height: 1.05; }
+  h2 { margin: 0; color: #7c5cff; font-size: 78px; line-height: 1.12; }
+  p { margin: 0; font-size: 46px; line-height: 1.35; }
+  .muted { color: var(--muted); }
+  .center { text-align: center; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 28px; }
+  .hero { display: flex; align-items: center; justify-content: space-between; gap: 80px; }
+  .hero-copy { flex: 1; }
+  .hero-emoji { font-size: 310px; line-height: 1; filter: drop-shadow(0 20px 0 rgba(45,48,71,.10)); }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 14px;
+    padding: 12px 26px; border-radius: 999px;
+    background: #7c5cff; color: #fff; font-size: 32px; font-weight: 800;
+  }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; width: 100%; }
+  .card {
+    padding: 34px 30px; border: 4px solid #ffe0a3; border-radius: 32px;
+    background: #fff; box-shadow: 0 9px 0 rgba(45,48,71,.10); text-align: center;
+  }
+  .card .emoji { display: block; font-size: 82px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 12px; font-size: 44px; }
+  .card p { font-size: 32px; }
+  .callout {
+    padding: 30px 42px; border-radius: 28px; background: #fff3a3;
+    box-shadow: 0 8px 0 rgba(45,48,71,.10); font-size: 40px;
+  }
+  button.btn {
+    font: inherit; font-size: 40px; font-weight: 800; padding: 18px 38px;
+    border-radius: 24px; border: 4px solid #c75c00; background: var(--accent);
+    color: #fff; cursor: pointer; box-shadow: 0 8px 0 #c75c00;
+    transition: transform .08s, box-shadow .08s;
+  }
+  button.btn:hover { filter: brightness(1.05); }
+  button.btn:active { transform: translateY(8px); box-shadow: 0 0 0 #c75c00; }
+  .bubble {
+    display: inline-block; padding: 14px 28px; border: 4px solid #2f80ed;
+    border-radius: 28px; background: #fff; color: #2f80ed;
+    font-size: 38px; font-weight: 800; transform: rotate(-2deg);
+  }
+  .bubble:nth-child(2) { border-color: #ff5d8f; color: #ff5d8f; transform: rotate(2deg); }
+  .bubble:nth-child(3) { border-color: #22b573; color: #168753; transform: rotate(-1deg); }
+  .footer-note { font-size: 28px; }
+  @keyframes bob { 50% { transform: translateY(-18px) rotate(4deg); } }
+  .bob { animation: bob 3s ease-in-out infinite; }
+
+  /* ===== ENGINE: navigasi, lompat slide, media, state ===== */
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <section class="slide center" id="awal">
+    <div class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow" data-anim="fade">Sapaan kecil, awal yang menyenangkan</span>
+        <h1 data-anim="fade-up" style="--delay:.1s">Halo!</h1>
+        <p data-anim="fade-up" style="--delay:.25s">Satu kata sederhana untuk menyapa dan membuat hari terasa lebih ramah. 👋</p>
+        <div class="row" style="justify-content:flex-start;margin-top:38px" data-anim="zoom" data-interactive>
+          <button class="btn" data-goto="sapaan">Ayo mulai ▶</button>
+        </div>
+      </div>
+      <div class="hero-emoji bob" data-anim="zoom" aria-label="Wajah tersenyum">😊</div>
+    </div>
+    <p class="muted footer-note">Tekan → atau klik sisi kanan layar untuk lanjut.</p>
+  </section>
+
+  <section class="slide center" id="sapaan">
+    <span class="eyebrow" data-anim="fade">Tiga cara menyapa</span>
+    <h2 data-anim="fade-up">Sapaan ramah bisa membuat orang tersenyum ✨</h2>
+    <div class="cards">
+      <article class="card" data-anim="fade-up" style="--delay:.15s">
+        <span class="emoji">👋</span>
+        <h3>Halo!</h3>
+        <p>Sapaan hangat yang bisa dipakai kapan saja.</p>
+      </article>
+      <article class="card" data-anim="fade-up" style="--delay:.3s">
+        <span class="emoji">☀️</span>
+        <h3>Selamat pagi!</h3>
+        <p>Cocok untuk mengawali hari dengan ceria.</p>
+      </article>
+      <article class="card" data-anim="fade-up" style="--delay:.45s">
+        <span class="emoji">🙂</span>
+        <h3>Apa kabar?</h3>
+        <p>Menunjukkan bahwa kita peduli pada orang lain.</p>
+      </article>
+    </div>
+    <div class="row" aria-label="Contoh sapaan" data-anim="zoom" style="--delay:.5s">
+      <span class="bubble">Hai!</span>
+      <span class="bubble">Halo, teman!</span>
+      <span class="bubble">Senang bertemu!</span>
+    </div>
+  </section>
+
+  <section class="slide center" id="misi">
+    <span class="eyebrow" data-anim="fade">Misi hari ini</span>
+    <div style="font-size:150px;line-height:1" data-anim="zoom">🌈</div>
+    <h2 data-anim="fade-up">Sebarkan sapaan baik!</h2>
+    <p data-anim="fade-up" style="--delay:.15s">Senyum, ucapkan “Halo!”, lalu tanyakan kabar temanmu.</p>
+    <div class="callout" data-anim="fade-up" style="--delay:.3s">Kata yang ramah bisa menjadi awal dari pertemanan yang hebat. 💛</div>
+    <div class="row" data-interactive style="margin-top:10px">
+      <button class="btn" data-goto="awal">↺ Ulangi dari awal</button>
+    </div>
+  </section>
+
+  <div id="progress"></div>
+</div>
+
+<script>
+/* ===== ENGINE: navigasi, lompat slide, media, state ===== */
+(function () {
+  var stage = document.getElementById('stage');
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var bar = document.getElementById('progress');
+  var cur = -1;
+
+  // State persisten: pakai window.deckState dari aplikasi; fallback memori (mis. dibuka di browser biasa).
+  var memory = {};
+  var state = window.deckState || {
+    ready: Promise.resolve(),
+    get: function (k, d) { return k in memory ? memory[k] : d; },
+    set: function (k, v) { memory[k] = v; }
+  };
+
+  function fit() {
+    var s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  function stopMedia(slide) {
+    slide.querySelectorAll('video,audio').forEach(function (m) { m.pause(); });
+  }
+  function startMedia(slide) {
+    slide.querySelectorAll('video[data-autoplay],audio[data-autoplay]').forEach(function (m) {
+      m.currentTime = 0; var p = m.play(); if (p && p.catch) p.catch(function () {});
+    });
+  }
+  function index(target) {
+    if (typeof target === 'number') return target;
+    var byId = slides.findIndex(function (s) { return s.id === target; });
+    if (byId >= 0) return byId;
+    var n = parseInt(target, 10);
+    return isNaN(n) ? -1 : n - 1;
+  }
+
+  function goto(target) {
+    var n = index(target);
+    if (n < 0 || n >= slides.length) return;
+    if (cur >= 0 && cur !== n) { slides[cur].classList.remove('active'); stopMedia(slides[cur]); }
+    var changed = n !== cur;
+    cur = n;
+    var slide = slides[cur];
+    slide.classList.add('active');
+    bar.style.width = ((cur + 1) / slides.length * 100) + '%';
+    history.replaceState(null, '', '#' + (slide.id || cur + 1));
+    if (changed) {
+      startMedia(slide);
+      document.dispatchEvent(new CustomEvent('slidechange', { detail: { index: cur, id: slide.id, slide: slide } }));
+    }
+  }
+  function next() { goto(cur + 1); }
+  function prev() { goto(cur - 1); }
+
+  addEventListener('resize', fit);
+  addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter': next(); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': prev(); break;
+      case 'Home': goto(0); break;
+      case 'End': goto(slides.length - 1); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+  addEventListener('click', function (e) {
+    var jump = e.target.closest('[data-goto]');
+    if (jump) { goto(jump.getAttribute('data-goto')); return; }
+    // Elemen interaktif menangani kliknya sendiri; tidak memajukan slide.
+    if (e.target.closest('a,button,input,select,textarea,label,video,audio,[data-interactive]')) return;
+    if (e.clientX > innerWidth / 3) next(); else prev();
+  });
+
+  // API untuk script buatan sendiri / AI.
+  window.Deck = {
+    next: next, prev: prev, goto: function (t) { goto(t); },
+    get current() { return cur; }, state: state,
+    on: function (fn) { document.addEventListener('slidechange', function (e) { fn(e.detail); }); }
+  };
+
+  fit();
+  var start = (location.hash || '#1').slice(1);
+  state.ready.then(function () {
+    goto(index(start) >= 0 ? index(start) : 0);
+    document.dispatchEvent(new CustomEvent('deckready'));
+  });
+})();
+</script>
+</body>
+</html>

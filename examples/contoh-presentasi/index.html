@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Contoh Presentasi</title>
+<style>
+  /* ===== TEMA: ubah variabel ini untuk mengganti tampilan ===== */
+  :root {
+    --bg: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  /* ===== ENGINE (jangan diubah kecuali perlu) ===== */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+           transform-origin: center; background: var(--bg); color: var(--fg); overflow: hidden; }
+  .slide { position: absolute; inset: 0; padding: 120px 140px; display: none; flex-direction: column; justify-content: center; gap: 32px; }
+  .slide.active { display: flex; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .2s; }
+
+  /* Animasi masuk: data-anim="fade|fade-up|zoom|slide-left", jeda lewat style="--delay:.3s". */
+  .slide.active [data-anim] { animation: var(--anim, fade) .6s both; animation-delay: var(--delay, 0s); }
+  .slide.active [data-anim="fade"]       { --anim: a-fade; }
+  .slide.active [data-anim="fade-up"]    { --anim: a-fade-up; }
+  .slide.active [data-anim="zoom"]       { --anim: a-zoom; }
+  .slide.active [data-anim="slide-left"] { --anim: a-slide-left; }
+  @keyframes a-fade       { from { opacity: 0 } }
+  @keyframes a-fade-up    { from { opacity: 0; transform: translateY(40px) } }
+  @keyframes a-zoom       { from { opacity: 0; transform: scale(.85) } }
+  @keyframes a-slide-left { from { opacity: 0; transform: translateX(80px) } }
+
+  /* ===== STYLE KONTEN ===== */
+  h1 { font-size: 110px; margin: 0; line-height: 1.1; }
+  h2 { font-size: 72px; margin: 0; color: var(--accent); }
+  p, li { font-size: 44px; line-height: 1.4; margin: 0; }
+  ul { margin: 0; padding-left: 56px; display: grid; gap: 16px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; }
+  button.btn { font: inherit; font-size: 40px; padding: 18px 36px; border-radius: 16px; border: 2px solid var(--accent);
+               background: transparent; color: var(--fg); cursor: pointer; transition: background .15s; }
+  button.btn:hover { background: rgba(56,189,248,.18); }
+  button.btn.ok  { border-color: var(--ok);  background: rgba(34,197,94,.22); }
+  button.btn.bad { border-color: var(--bad); background: rgba(239,68,68,.22); }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- Satu slide = satu <section class="slide">. Beri id="..." bila ingin dituju lewat data-goto. -->
+  <section class="slide" id="awal">
+    <h1 data-anim="fade-up">Selamat Datang</h1>
+    <p class="muted" data-anim="fade-up" style="--delay:.2s">Subjudul · Nama Pembicara</p>
+  </section>
+
+  <section class="slide">
+    <h2>Poin Utama</h2>
+    <ul>
+      <li>Poin pertama</li>
+      <li>Poin kedua</li>
+      <li>Poin ketiga</li>
+    </ul>
+  </section>
+
+  <section class="slide" id="selesai">
+    <h2>Terima Kasih</h2>
+    <p class="muted">Pertanyaan?</p>
+    <div class="row"><button class="btn" data-goto="awal">↺ Ulang dari awal</button></div>
+  </section>
+
+  <div id="progress"></div>
+</div>
+
+<script>
+/* ===== ENGINE: navigasi, lompat slide, media, state ===== */
+(function () {
+  var stage = document.getElementById('stage');
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var bar = document.getElementById('progress');
+  var cur = -1;
+
+  // State persisten: pakai window.deckState dari aplikasi; fallback memori (mis. dibuka di browser biasa).
+  var memory = {};
+  var state = window.deckState || {
+    ready: Promise.resolve(),
+    get: function (k, d) { return k in memory ? memory[k] : d; },
+    set: function (k, v) { memory[k] = v; }
+  };
+
+  function fit() {
+    var s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  function stopMedia(slide) {
+    slide.querySelectorAll('video,audio').forEach(function (m) { m.pause(); });
+  }
+  function startMedia(slide) {
+    slide.querySelectorAll('video[data-autoplay],audio[data-autoplay]').forEach(function (m) {
+      m.currentTime = 0; var p = m.play(); if (p && p.catch) p.catch(function () {});
+    });
+  }
+  function index(target) {
+    if (typeof target === 'number') return target;
+    var byId = slides.findIndex(function (s) { return s.id === target; });
+    if (byId >= 0) return byId;
+    var n = parseInt(target, 10);
+    return isNaN(n) ? -1 : n - 1;
+  }
+
+  function goto(target) {
+    var n = index(target);
+    if (n < 0 || n >= slides.length) return;
+    if (cur >= 0 && cur !== n) { slides[cur].classList.remove('active'); stopMedia(slides[cur]); }
+    var changed = n !== cur;
+    cur = n;
+    var slide = slides[cur];
+    slide.classList.add('active');
+    bar.style.width = ((cur + 1) / slides.length * 100) + '%';
+    history.replaceState(null, '', '#' + (slide.id || cur + 1));
+    if (changed) {
+      startMedia(slide);
+      document.dispatchEvent(new CustomEvent('slidechange', { detail: { index: cur, id: slide.id, slide: slide } }));
+    }
+  }
+  function next() { goto(cur + 1); }
+  function prev() { goto(cur - 1); }
+
+  addEventListener('resize', fit);
+  addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter': next(); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': prev(); break;
+      case 'Home': goto(0); break;
+      case 'End': goto(slides.length - 1); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+  addEventListener('click', function (e) {
+    var jump = e.target.closest('[data-goto]');
+    if (jump) { goto(jump.getAttribute('data-goto')); return; }
+    // Elemen interaktif menangani kliknya sendiri; tidak memajukan slide.
+    if (e.target.closest('a,button,input,select,textarea,label,video,audio,[data-interactive]')) return;
+    if (e.clientX > innerWidth / 3) next(); else prev();
+  });
+
+  // API untuk script buatan sendiri / AI.
+  window.Deck = {
+    next: next, prev: prev, goto: function (t) { goto(t); },
+    get current() { return cur; }, state: state,
+    on: function (fn) { document.addEventListener('slidechange', function (e) { fn(e.detail); }); }
+  };
+
+  fit();
+  var start = (location.hash || '#1').slice(1);
+  state.ready.then(function () {
+    goto(index(start) >= 0 ? index(start) : 0);
+    document.dispatchEvent(new CustomEvent('deckready'));
+  });
+})();
+</script>
+</body>
+</html>

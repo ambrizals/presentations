@@ -1,0 +1,37 @@
+{
+  "layouts": {
+    "title": {
+      "label": "Title",
+      "hint": "Large title and subtitle",
+      "heading": "Slide title",
+      "sub": "Subtitle"
+    },
+    "bullets": {
+      "label": "Title + bullets",
+      "hint": "Title with a bullet list",
+      "heading": "Slide title",
+      "p1": "First point",
+      "p2": "Second point",
+      "p3": "Third point"
+    },
+    "text": {
+      "label": "Title + text",
+      "hint": "Title with a paragraph",
+      "heading": "Slide title",
+      "body": "Write your explanation here."
+    },
+    "closing": {
+      "label": "Closing",
+      "hint": "Thank-you message",
+      "heading": "Thank you",
+      "sub": "Any questions?"
+    }
+  },
+  "blocks": {
+    "title": "New title",
+    "text": "Write your text here.",
+    "p1": "First point",
+    "p2": "Second point",
+    "button": "Button"
+  }
+}

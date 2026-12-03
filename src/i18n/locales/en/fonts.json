@@ -1,0 +1,10 @@
+{
+  "sans": "Sans (system)",
+  "humanist": "Neat sans",
+  "serif": "Serif",
+  "mono": "Mono",
+  "round": "Rounded (kid-friendly)",
+  "hand": "Handwriting",
+  "display": "Bold display",
+  "custom": "Custom"
+}

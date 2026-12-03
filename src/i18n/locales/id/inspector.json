@@ -1,0 +1,135 @@
+{
+  "undoTip": "Urungkan (Cmd/Ctrl+Z)",
+  "redoTip": "Ulangi (Shift+Cmd/Ctrl+Z)",
+  "tabs": {
+    "element": "Elemen",
+    "theme": "Tema"
+  },
+  "hint": "Klik elemen di preview untuk mengubahnya. Klik ganda untuk mengetik langsung. Klik area kosong untuk mengatur slide.",
+  "generated": "Elemen ini dibuat oleh skrip, jadi tidak bisa diedit visual. Minta perubahan lewat chat atau ubah di tab kode.",
+  "kinds": {
+    "text": "Teks",
+    "button": "Tombol",
+    "box": "Kotak",
+    "image": "Gambar",
+    "video": "Video",
+    "audio": "Audio",
+    "slide": "Slide"
+  },
+  "text": {
+    "title": "Teks",
+    "font": "Font",
+    "size": "Ukuran",
+    "style": "Gaya",
+    "bold": "Tebal",
+    "italic": "Miring",
+    "underline": "Garis bawah",
+    "align": "Rata",
+    "color": "Warna",
+    "lineHeight": "Jarak baris"
+  },
+  "align": {
+    "left": "Rata kiri",
+    "center": "Tengah",
+    "right": "Rata kanan",
+    "justify": "Rata kiri-kanan"
+  },
+  "box": {
+    "title": "Kotak",
+    "background": "Latar",
+    "radius": "Sudut",
+    "padding": "Ruang dalam",
+    "opacity": "Keburaman"
+  },
+  "link": {
+    "title": "Tautan",
+    "goes": "Menuju",
+    "none": "Tanpa tujuan",
+    "aria": "Slide tujuan"
+  },
+  "media": {
+    "image": "Gambar",
+    "video": "Video",
+    "file": "Berkas",
+    "replace": "Ganti…",
+    "width": "Lebar",
+    "full": "Penuh",
+    "auto": "Auto",
+    "radius": "Sudut",
+    "fit": "Potongan",
+    "fitAria": "Object fit",
+    "alt": "Teks alt",
+    "altPlaceholder": "Deskripsi gambar",
+    "fits": {
+      "cover": "Penuhi (potong)",
+      "contain": "Muat semua",
+      "fill": "Regangkan"
+    }
+  },
+  "playback": {
+    "title": "Pemutaran",
+    "controls": "Kontrol",
+    "shown": "Tampil",
+    "hidden": "Sembunyi",
+    "autoplay": "Otomatis",
+    "autoplayOn": "Putar saat tampil",
+    "off": "Mati",
+    "loop": "Ulang",
+    "yes": "Ya",
+    "no": "Tidak",
+    "muted": "Bisu"
+  },
+  "slide": {
+    "title": "Slide",
+    "background": "Latar",
+    "content": "Isi",
+    "top": "Atas",
+    "middle": "Tengah",
+    "bottom": "Bawah"
+  },
+  "anim": {
+    "title": "Animasi masuk",
+    "kind": "Jenis",
+    "delay": "Jeda",
+    "seconds": "dtk",
+    "none": "Tanpa animasi",
+    "fade": "Muncul pelan",
+    "up": "Naik",
+    "zoom": "Zoom",
+    "left": "Geser dari kanan"
+  },
+  "actions": {
+    "up": "↑ Naik",
+    "upTip": "Pindah ke atas",
+    "down": "↓ Turun",
+    "downTip": "Pindah ke bawah",
+    "duplicate": "Duplikat",
+    "duplicateTip": "Duplikat (Cmd/Ctrl+D)",
+    "remove": "Hapus",
+    "removeTip": "Hapus (Delete)"
+  },
+  "theme": {
+    "empty": "Deck ini tidak punya variabel tema di {root}. Minta AI menambahkannya, atau ubah gaya per elemen.",
+    "colors": "Warna",
+    "fonts": "Font",
+    "names": {
+      "bg": "Latar",
+      "fg": "Teks",
+      "muted": "Teks redup",
+      "accent": "Aksen",
+      "ok": "Benar",
+      "bad": "Salah",
+      "font": "Font"
+    }
+  },
+  "color": {
+    "pick": "Pilih warna",
+    "none": "tanpa",
+    "clear": "Tanpa warna",
+    "clearShort": "Tanpa"
+  },
+  "number": {
+    "decrease": "Kurangi",
+    "increase": "Tambah"
+  }
+}

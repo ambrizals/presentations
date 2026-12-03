@@ -1,0 +1,121 @@
+{
+  "unknown": "Terjadi kesalahan ({code}).",
+  "source": {
+    "implied": "Elemen ini dibuat otomatis oleh parser dan tidak punya posisi di sumber.",
+    "slideNotFound": "Slide {n} tidak ditemukan.",
+    "scriptGenerated": "Elemen tidak ada di sumber (kemungkinan dibuat oleh skrip).",
+    "mismatchTag": "Elemen tidak cocok dengan sumber.",
+    "mismatchText": "Teks elemen tidak cocok dengan sumber (diubah oleh skrip).",
+    "notTextual": "Elemen berisi elemen lain; pilih bagian dalamnya.",
+    "noContent": "Elemen ini tidak punya isi.",
+    "useSlideDelete": "Gunakan hapus slide untuk menghapus slide.",
+    "useSlideMove": "Gunakan pindah slide.",
+    "useSlideDuplicate": "Gunakan duplikat slide.",
+    "noCloseTag": "Slide tanpa tag penutup tidak bisa disisipi.",
+    "noAnchorSlide": "Deck tidak punya slide sebagai patokan.",
+    "lastSlide": "Deck harus punya minimal satu slide.",
+    "varMissing": "Variabel {name} tidak ada di :root."
+  },
+  "style": {
+    "delayInvalid": "Nilai --delay tidak valid: {value}",
+    "propNotAllowed": "Properti gaya tidak diizinkan: {prop}",
+    "valueInvalid": "Nilai {prop} tidak valid.",
+    "valueInvalidWith": "Nilai {prop} tidak valid: {value}",
+    "valueForbidden": "Nilai {prop} memuat konstruksi terlarang.",
+    "valueChars": "Nilai {prop} memuat karakter terlarang.",
+    "backgroundKind": "background hanya boleh warna atau gradient.",
+    "varNameInvalid": "Nama variabel tidak valid: {name}",
+    "varValueInvalid": "Nilai {name} tidak valid."
+  },
+  "attr": {
+    "notAllowed": "Atribut tidak diizinkan: {name}",
+    "boolean": "Atribut {name} bernilai boolean.",
+    "srcAssets": "src hanya boleh berkas di dalam assets/.",
+    "altLong": "Teks alternatif terlalu panjang.",
+    "animUnknown": "Animasi tidak dikenal.",
+    "gotoInvalid": "Tujuan tidak valid."
+  },
+  "editor": {
+    "generated": "Elemen ini dibuat oleh skrip dan tidak bisa diedit visual. {reason}",
+    "nothingToUndo": "Tidak ada yang bisa diurungkan.",
+    "nothingToRedo": "Tidak ada yang bisa diulang.",
+    "changeFailed": "Gagal mengubah: {error}"
+  },
+  "library": {
+    "missing": "Folder presentasi tidak ditemukan.",
+    "not_set": "Folder library belum dipilih."
+  },
+  "deck": {
+    "invalid_id": "ID presentasi tidak valid.",
+    "not_found": "Presentasi tidak ditemukan.",
+    "title_empty": "Judul tidak boleh kosong.",
+    "index_missing": "index.html tidak ditemukan.",
+    "invalid_source": "Sumber penulisan tidak valid.",
+    "too_large": "File terlalu besar.",
+    "snapshot_invalid": "Snapshot tidak valid.",
+    "snapshot_missing": "Snapshot tidak ditemukan.",
+    "meta_invalid": "meta.json tidak valid{suffix}",
+    "asset_rejected": "Path aset ditolak: {path}",
+    "asset_too_large": "Aset terlalu besar: {path}",
+    "asset_invalid": "Path aset tidak valid.",
+    "not_a_deck": "Bukan folder presentasi."
+  },
+  "media": {
+    "not_found": "Berkas tidak ditemukan.",
+    "not_regular": "Pilih berkas biasa (bukan folder atau pintasan).",
+    "too_large": "Berkas terlalu besar (maksimal {max_mb} MB).",
+    "unsupported": "Jenis berkas tidak didukung. Gunakan: {allowed}",
+    "assets_invalid": "Folder assets tidak valid.",
+    "copy_failed": "Gagal menyalin berkas{suffix}"
+  },
+  "thread": {
+    "folder_invalid": "Folder percakapan tidak valid.",
+    "index_too_large": "Indeks percakapan terlalu besar.",
+    "too_large": "Percakapan terlalu besar.",
+    "index_invalid": "Indeks percakapan tidak valid.",
+    "invalid": "Data percakapan tidak valid.",
+    "invalid_id": "ID percakapan tidak valid."
+  },
+  "state": {
+    "invalid_key": "Key data tersimpan tidak valid.",
+    "too_large": "Data tersimpan terlalu besar."
+  },
+  "io": {
+    "error": "Operasi berkas atau pengaturan gagal{suffix}",
+    "write_failed": "Gagal menulis file{suffix}",
+    "delete_failed": "Gagal menghapus{suffix}"
+  },
+  "app": {
+    "unsupported_language": "Bahasa tidak didukung: {language}"
+  },
+  "ai": {
+    "unknown_provider": "Provider tidak dikenal.",
+    "base_url_required": "Base URL wajib diisi.",
+    "base_url_invalid": "Base URL tidak valid.",
+    "base_url_scheme": "Base URL harus diawali http:// atau https://.",
+    "model_required": "Nama model wajib diisi.",
+    "keychain": "Galat Keychain{suffix}",
+    "key_invalid": "API key tidak valid.",
+    "key_missing": "API key belum diatur. Buka Pengaturan > Konfigurasi AI.",
+    "truncated": "Balasan AI terpotong karena batas token. File tidak diubah. Minta presentasi yang lebih ringkas atau ubah bagian demi bagian.",
+    "no_html": "AI tidak menghasilkan dokumen HTML. File tidak diubah.",
+    "html_incomplete": "HTML dari AI tidak lengkap (tanpa tag penutup html). File tidak diubah.",
+    "no_slide": "HTML dari AI tidak memuat bagian slide. File tidak diubah.",
+    "unreadable_response": "Respons penyedia AI tidak dapat dibaca.",
+    "provider_error": "Penyedia AI melaporkan error{suffix}",
+    "empty_response": "Penyedia AI tidak mengirim jawaban.",
+    "nothing_to_compact": "Tidak ada percakapan untuk dipadatkan.",
+    "stream_stalled": "Koneksi ke penyedia AI terhenti (tidak ada data selama 2 menit).",
+    "models_unreadable": "Daftar model tidak dapat dibaca.",
+    "network_unreachable": "Tidak bisa terhubung ke penyedia AI. Periksa koneksi internet atau base URL.",
+    "network_failed": "Gagal menghubungi penyedia AI{suffix}",
+    "cancelled": "Dibatalkan. File tidak diubah.",
+    "http_auth": "API key ditolak. Periksa key di Pengaturan (HTTP {status}){suffix}",
+    "http_not_found": "Endpoint atau model tidak ditemukan. Periksa base URL dan nama model (HTTP {status}){suffix}",
+    "http_timeout": "Penyedia terlalu lama merespons (HTTP {status}){suffix}",
+    "http_too_large": "Permintaan terlalu besar untuk model ini (HTTP {status}){suffix}",
+    "http_rate_limit": "Terlalu banyak permintaan atau kuota habis. Coba lagi nanti (HTTP {status}){suffix}",
+    "http_server": "Server penyedia sedang bermasalah. Coba lagi nanti (HTTP {status}){suffix}",
+    "http_other": "Permintaan ditolak (HTTP {status}){suffix}"
+  }
+}

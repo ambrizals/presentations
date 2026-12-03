@@ -1,0 +1,72 @@
+{
+  "status": {
+    "saved": "Tersimpan",
+    "dirty": "Mengedit…",
+    "saving": "Menyimpan…",
+    "error": "Gagal menyimpan"
+  },
+  "history": "Riwayat",
+  "present": "▶ Presentasikan",
+  "metaInvalid": "meta.json belum valid: {message}",
+  "conflict": {
+    "message": "File diubah di luar aplikasi, sedangkan editor punya perubahan yang belum tersimpan.",
+    "loadDisk": "Muat versi di disk",
+    "keepMine": "Pertahankan punya saya"
+  },
+  "activity": {
+    "label": "Panel samping",
+    "chat": "Asisten AI",
+    "slides": "Slide"
+  },
+  "slides": {
+    "title": "Slide",
+    "list": "Daftar slide",
+    "add": "+ Slide",
+    "empty": "Belum ada slide.",
+    "n": "Slide {n}",
+    "duplicate": "Duplikat slide",
+    "remove": "Hapus slide"
+  },
+  "removeSlide": {
+    "title": "Hapus slide",
+    "confirm": "Hapus slide \"{title}\"?",
+    "gotoWarn": "{n} tombol/tautan menuju slide ini dan akan berhenti berfungsi.",
+    "changed": "Slide berubah selagi dialog terbuka. Hapus dibatalkan, coba lagi."
+  },
+  "preview": {
+    "mode": "Mode preview",
+    "edit": "Edit",
+    "editTip": "Pilih dan ubah elemen",
+    "view": "Lihat",
+    "viewTip": "Jalankan presentasi seperti saat tampil",
+    "refresh": "Muat ulang preview",
+    "loading": "memuat…"
+  },
+  "insert": {
+    "label": "Sisipkan",
+    "title": "Judul",
+    "text": "Teks",
+    "list": "Daftar",
+    "media": "Media…",
+    "mediaTip": "Gambar, video, atau audio dari komputer (bisa juga diseret ke jendela)",
+    "button": "Tombol"
+  },
+  "media": {
+    "pickTitle": "Pilih gambar, video, atau audio",
+    "filter": "Media",
+    "mismatch": "Jenis berkas tidak sama dengan elemen yang dipilih."
+  },
+  "historyDialog": {
+    "title": "Riwayat versi",
+    "empty": "Belum ada versi sebelumnya. Versi disimpan otomatis sebelum setiap perubahan.",
+    "restore": "Pulihkan",
+    "sources": {
+      "ai": "Sebelum perubahan AI",
+      "manual": "Sebelum edit manual",
+      "restore": "Sebelum pemulihan"
+    }
+  },
+  "tabs": {
+    "design": "Desain"
+  }
+}

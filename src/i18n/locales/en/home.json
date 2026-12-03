@@ -1,0 +1,16 @@
+{
+  "title": "Presentations",
+  "create": "+ New presentation",
+  "refresh": "Refresh",
+  "openFolder": "Open folder",
+  "changeFolder": "Change folder",
+  "search": "Search presentations…",
+  "pickFolderHint": "Choose the folder that contains your HTML presentations.",
+  "pickFolder": "Choose presentations folder",
+  "empty": "No presentations yet. Each presentation is a sub-folder that contains {file}.",
+  "newTitle": "New presentation",
+  "titlePlaceholder": "Presentation title",
+  "createSubmit": "Create",
+  "edit": "Edit",
+  "pickFolderTitle": "Choose the presentations folder"
+}

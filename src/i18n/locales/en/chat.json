@@ -1,0 +1,84 @@
+{
+  "threads": {
+    "removeTitle": "Delete conversation",
+    "removeConfirm": "Delete the conversation \"{title}\"? Its messages cannot be recovered.",
+    "untitled": "New conversation",
+    "legacy": "Previous conversation",
+    "choose": "Choose a conversation",
+    "rename": "Rename",
+    "remove": "Delete conversation",
+    "count": "{n} message | {n} messages"
+  },
+  "newChat": "New chat",
+  "setup": {
+    "message": "Connect an AI provider first so you can build slides with prompts.",
+    "button": "Set up AI"
+  },
+  "empty": "Describe the presentation you want, or ask for changes to the current one.",
+  "chips": {
+    "edit1": "Create a 5-slide presentation about this topic",
+    "edit2": "Add a quiz slide at the end",
+    "edit3": "Make the theme cheerful for kids",
+    "edit4": "Fix the layout and font sizes",
+    "ask1": "Briefly explain what this presentation covers",
+    "ask2": "What could be improved in this presentation?",
+    "ask3": "How do I add a new slide manually?"
+  },
+  "summary": {
+    "label": "Context compacted · {n} messages above",
+    "undo": "Undo compaction"
+  },
+  "undoReply": "↶ Undo",
+  "undone": "Undone",
+  "compacting": "Compacting context",
+  "waiting": "Waiting for a reply",
+  "placeholder": {
+    "ask": "Ask something about the presentation…",
+    "edit": "Ask for changes or create a presentation…"
+  },
+  "provider": "AI provider",
+  "mode": "Chat mode",
+  "modes": {
+    "ask": "Ask",
+    "askHint": "Answers only; the presentation is not changed",
+    "askTip": "Ask: answers only, the presentation is not changed",
+    "edit": "Edit",
+    "editHint": "May change the presentation when you ask",
+    "editTip": "Edit: may change the presentation when you ask"
+  },
+  "stop": "Stop",
+  "send": "Send",
+  "sendTip": "Send (Enter)",
+  "time": {
+    "justNow": "just now"
+  },
+  "context": {
+    "title": "Conversation context",
+    "tip": "Conversation context: {percent}%",
+    "of": "of {budget} tokens",
+    "summarized": "{n} older messages are summarized; {active} recent messages are sent as-is.",
+    "sent": "{n} message is sent to the model. | {n} messages are sent to the model.",
+    "note": "The system prompt and presentation content are counted separately. Rough estimate (about 4 characters per token).",
+    "compact": "Compact now",
+    "compacting": "Compacting…",
+    "nothing": "Nothing to compact yet."
+  },
+  "models": {
+    "title": "AI model",
+    "pick": "pick a model",
+    "search": "Search {n} models…",
+    "use": "Use “{name}”",
+    "more": "… {n} more models, type to narrow down",
+    "none": "No models",
+    "noMatch": "No match. This text will be used as the model name."
+  },
+  "notices": {
+    "nothingToCompact": "Nothing to compact yet.",
+    "compactFailed": "Could not compact: {error}",
+    "autoCompactFailed": "The history is long but compaction failed ({error}). Only the latest messages are sent to the model; older messages stay saved.",
+    "noAnswer": "(The AI gave no answer)",
+    "undoFailed": "Could not undo: {error}",
+    "done": "Done. The presentation has been updated.",
+    "filesCreated": "Files created: {files}"
+  }
+}

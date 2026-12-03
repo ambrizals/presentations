@@ -1,0 +1,41 @@
+{
+  "title": "Settings",
+  "label": "Settings",
+  "tabs": {
+    "general": "General",
+    "ai": "AI configuration"
+  },
+  "general": {
+    "title": "General",
+    "language": "Language",
+    "languageHint": "Applies immediately. AI replies follow the language you write in."
+  },
+  "openTooltip": "Settings (Cmd/Ctrl+,)",
+  "ai": {
+    "title": "AI configuration",
+    "provider": "Provider",
+    "baseUrl": "Base URL",
+    "model": "Model",
+    "apiKey": "API key",
+    "baseUrlPlaceholder": "https://…",
+    "modelCustomPlaceholder": "model name, e.g. gpt-4.1",
+    "modelPlaceholder": "Search or type a model name",
+    "keyStored": "•••••••• (stored in the Keychain, leave empty to keep)",
+    "keyPaste": "Paste your API key",
+    "keyOptional": "Optional",
+    "insecure": "This Base URL uses http:// on a non-local server. Your data and key are sent unencrypted.",
+    "modelsLive": "List from the provider.",
+    "modelsFallback": "Built-in list; save a key, then reload the model list for the full list.",
+    "keyNote": "The key is stored in the system Keychain and is never shown again.",
+    "kiloNote": "Kilo offers free models that work without a key (e.g. {model}).",
+    "reloadModels": "Reload model list",
+    "loadingModels": "Loading…",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "clearKey": "Delete key",
+    "modelsCount": "{n} models available from the provider.",
+    "modelsFallbackError": "{error} (using the built-in list)",
+    "privacy": "Your presentation content and prompts are sent to the selected provider.",
+    "connected": "Connected to {url} with model {model}"
+  }
+}

@@ -69,7 +69,13 @@
     "list": "List",
     "media": "Media…",
     "mediaTip": "An image, video or audio file from your computer (you can also drag it into the window)",
-    "button": "Button"
+    "button": "Button",
+    "flow": "Diagram",
+    "flowTip": "A flowchart shape: start/end, process, decision or end state",
+    "flowTerminal": "Start / end",
+    "flowProcess": "Process",
+    "flowDecision": "Decision",
+    "flowEnd": "End state"
   },
   "media": {
     "pickTitle": "Choose an image, video or audio file",

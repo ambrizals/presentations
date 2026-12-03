@@ -33,5 +33,11 @@
     "p1": "Poin pertama",
     "p2": "Poin kedua",
     "button": "Tombol"
+  },
+  "flow": {
+    "terminal": "Mulai",
+    "process": "Proses",
+    "decision": "Keputusan?",
+    "end": "Selesai"
   }
 }

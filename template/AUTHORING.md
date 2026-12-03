@@ -29,6 +29,7 @@ Users change a presentation by clicking elements (no code). That only works for 
 - Style through CSS variables in `:root` (`--bg`, `--fg`, `--accent`, `--font`, ...) and classes; the Studio edits those variables through its theme picker. Use inline `style` only for small adjustments.
 - Media uses a `src` relative to `assets/` (`<img src="assets/photo.png">`, `<video src="assets/clip.mp4" controls>`).
 - Avoid needless nesting; one block of text = one element.
+- Flowcharts: use `<div data-flow style="position: relative; width: 1640px; height: 620px">` containing one `<svg data-flow-edges ...></svg>` and node `<div data-node="n1" data-shape="terminal|process|decision|end" style="position: absolute; left: Npx; top: Npx; width: Npx; height: Npx">Label</div>` elements. Draw arrows inside the svg as `<g data-from="n1" data-to="n2" data-stroke="#1f2937"><path d="..." fill="none" stroke="#1f2937" stroke-width="3"/><polygon points="..." fill="#1f2937"/></g>` (no `marker`/`url()`, no script). Keep node ids unique (`n1`, `n2`, ...); the Studio recomputes the arrows when nodes move.
 
 ## Interactivity (already in the template engine)
 | Need | How |

@@ -45,7 +45,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 function scripts() {
   const rs = fs.readFileSync(`${REPO}/src-tauri/src/protocol.rs`, "utf8");
   const grab = (name) => new RegExp(`const ${name}: &str = r#"(.*?)"#;`, "s").exec(rs)[1];
-  return { BRIDGE: grab("BRIDGE"), THUMB: grab("THUMB_BRIDGE"), EDITOR: fs.readFileSync(`${REPO}/src-tauri/src/editor-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/editor.js`, "utf8") };
+  return { BRIDGE: grab("BRIDGE"), THUMB: grab("THUMB_BRIDGE"), EDITOR: fs.readFileSync(`${REPO}/src-tauri/src/editor-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/flow-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/editor.js`, "utf8") };
 }
 function inject(html, mode) {
   const { BRIDGE, THUMB, EDITOR } = scripts();

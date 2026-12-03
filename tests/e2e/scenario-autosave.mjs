@@ -52,7 +52,7 @@ try {
 
   // --- dock: ikon saja, tooltip, melayang
   const dock = await c.eval(`(() => { const d=document.querySelector('.insert'); if(!d) return null; const r=d.getBoundingClientRect(); const st=document.querySelector('.stage').getBoundingClientRect(); const bs=[...d.querySelectorAll('button')]; return { n: bs.length, textless: bs.every(b => b.innerText.trim()===''), labels: bs.map(b=>b.getAttribute('aria-label')), tips: bs.every(b=>!!b.dataset.tip), svgs: bs.every(b=>!!b.querySelector('svg')), floating: getComputedStyle(d).position==='absolute', inStage: r.top>=st.top && r.bottom<=st.bottom+1, nearBottom: st.bottom-r.bottom < 60, centered: Math.abs((r.left+r.width/2)-(st.left+st.width/2))<4 }; })()`);
-  ok("dock: 5 tombol ikon tanpa teks, ber-label dan bertooltip", dock && dock.n === 5 && dock.textless && dock.tips && dock.svgs && dock.labels.join() === "Judul,Teks,Daftar,Media…,Tombol", JSON.stringify(dock));
+  ok("dock: 6 tombol ikon tanpa teks, ber-label dan bertooltip", dock && dock.n === 6 && dock.textless && dock.tips && dock.svgs && dock.labels.join() === "Judul,Teks,Daftar,Media…,Tombol,Diagram", JSON.stringify(dock));
   ok("dock: melayang di tengah-bawah preview", dock && dock.floating && dock.inStage && dock.nearBottom && dock.centered, JSON.stringify(dock));
   const iframeBox = await c.eval(`(() => { const f=document.querySelector('.stage iframe').getBoundingClientRect(); const s=document.querySelector('.stage').getBoundingClientRect(); return Math.abs(f.height-s.height)<1; })()`);
   ok("dock tidak mengecilkan iframe preview", iframeBox === true);

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SelInfo } from "../../composables/useDeckEditor";
-import type { SlideInfo, ThemeVar } from "../../lib/deckSource";
+import type { FlowInfo, SlideInfo, ThemeVar } from "../../lib/deckSource";
 import ColorField from "./ColorField.vue";
 import FontPicker from "./FontPicker.vue";
 import MenuSelect from "./MenuSelect.vue";
@@ -10,6 +10,8 @@ import NumberField from "./NumberField.vue";
 
 const props = defineProps<{
   sel: SelInfo | null;
+  /** Diagram yang memuat elemen terpilih (null bila bukan bagian diagram). */
+  flow: FlowInfo | null;
   editing: boolean;
   theme: ThemeVar[];
   slides: SlideInfo[];
@@ -29,6 +31,8 @@ const emit = defineEmits<{
   "reset-position": [];
   "reset-size": [];
   layer: [to: "front" | "forward" | "backward" | "back"];
+  "flow-connect": [from: string, to: string, label: string];
+  "flow-disconnect": [from: string, to: string];
   undo: [];
   redo: [];
 }>();
@@ -60,7 +64,23 @@ const align = computed(() => ({ start: "left", end: "right" } as Record<string, 
 
 const kind = computed(() => props.sel?.kind);
 const hasType = computed(() => ["text", "button", "box"].includes(kind.value ?? ""));
-const hasBox = computed(() => ["button", "box"].includes(kind.value ?? ""));
+const flowNode = computed(() => props.flow?.nodes.find((n) => n.id === props.flow?.node) ?? null);
+const hasBox = computed(() => ["button", "box"].includes(kind.value ?? "") || !!flowNode.value);
+// Belah ketupat dibuat dengan clip-path sehingga tidak punya garis tepi.
+const hasOutline = computed(() => !!flowNode.value && flowNode.value.shape !== "decision");
+const outlineWidth = computed(() => num(p.value.borderWidth, 3) || 3);
+const targets = computed(() => (props.flow?.nodes ?? []).filter((n) => n.id !== props.flow?.node));
+const links = computed(() => (props.flow?.edges ?? []).filter((e) => e.from === props.flow?.node));
+const nodeLabel = (id: string) => props.flow?.nodes.find((n) => n.id === id)?.label || id;
+const linkTo = ref("");
+const linkLabel = ref("");
+watch(selKey, () => { linkTo.value = ""; linkLabel.value = ""; });
+function connect() {
+  if (!props.flow?.node || !linkTo.value) return;
+  emit("flow-connect", props.flow.node, linkTo.value, linkLabel.value);
+  linkTo.value = "";
+  linkLabel.value = "";
+}
 const isMedia = computed(() => ["video", "audio"].includes(kind.value ?? ""));
 const hasSize = computed(() => ["image", "video"].includes(kind.value ?? ""));
 
@@ -191,7 +211,11 @@ const label = (n: string) => {
                 <label>{{ t("inspector.box.background") }}</label>
                 <ColorField clearable :model-value="p.backgroundColor ?? ''" :swatches="swatches" @update:model-value="(v) => st('background-color', v)" @clear="st('background-color', 'transparent')" />
               </div>
-              <div class="row"><label>{{ t("inspector.box.radius") }}</label><NumberField :model-value="num(p.borderRadius)" :min="0" :max="400" :step="4" unit="px" @update:model-value="(v) => st('border-radius', `${v}px`)" /></div>
+              <div v-if="hasOutline" class="row">
+                <label>{{ t("inspector.flow.outline") }}</label>
+                <ColorField :model-value="p.borderColor ?? ''" :swatches="swatches" @update:model-value="(v) => st('border', `${outlineWidth}px solid ${v}`)" />
+              </div>
+              <div v-if="!flowNode" class="row"><label>{{ t("inspector.box.radius") }}</label><NumberField :model-value="num(p.borderRadius)" :min="0" :max="400" :step="4" unit="px" @update:model-value="(v) => st('border-radius', `${v}px`)" /></div>
               <div class="row"><label>{{ t("inspector.box.padding") }}</label><NumberField :model-value="num(p.padding)" :min="0" :max="400" :step="4" unit="px" @update:model-value="(v) => st('padding', `${v}px`)" /></div>
               <div class="row">
                 <label>{{ t("inspector.box.opacity") }}</label>
@@ -256,6 +280,30 @@ const label = (n: string) => {
             </section>
 
             <!-- Posisi, ukuran, rotasi, lapisan -->
+            <!-- Diagram: konektor dari bentuk terpilih -->
+            <section v-if="flowNode" class="grp">
+              <h4>{{ t("inspector.flow.title") }}</h4>
+              <ul v-if="links.length" class="links">
+                <li v-for="e in links" :key="e.to">
+                  <span>{{ e.label ? t("inspector.flow.linkLabeled", { to: nodeLabel(e.to), label: e.label }) : nodeLabel(e.to) }}</span>
+                  <button :aria-label="t('inspector.flow.disconnect', { to: nodeLabel(e.to) })" :data-tip="t('inspector.flow.disconnect', { to: nodeLabel(e.to) })" @click="emit('flow-disconnect', e.from, e.to)">×</button>
+                </li>
+              </ul>
+              <p v-else class="hint">{{ t("inspector.flow.none") }}</p>
+              <div class="row">
+                <label>{{ t("inspector.flow.to") }}</label>
+                <select v-model="linkTo" :disabled="!targets.length">
+                  <option value="">{{ t("inspector.flow.pick") }}</option>
+                  <option v-for="n in targets" :key="n.id" :value="n.id">{{ n.label || n.id }}</option>
+                </select>
+              </div>
+              <div class="row">
+                <label>{{ t("inspector.flow.label") }}</label>
+                <input v-model="linkLabel" type="text" maxlength="80" :placeholder="t('inspector.flow.labelHint')" @keydown.enter="connect" />
+              </div>
+              <div class="row"><button :disabled="!linkTo" @click="connect">{{ t("inspector.flow.connect") }}</button></div>
+            </section>
+
             <section v-if="kind !== 'slide' && geo && geo.canMove" class="grp">
               <h4>{{ t("inspector.geo.title") }}</h4>
               <div class="row"><label>{{ t("inspector.geo.x") }}</label><NumberField :model-value="geo.left" :min="-9999" :max="9999" :step="1" :decimals="1" unit="px" @update:model-value="(v) => emit('geometry', { left: v })" /></div>
@@ -330,6 +378,9 @@ const label = (n: string) => {
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 24px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 fieldset:disabled { opacity: .5; }
+.links { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.links li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.links button { padding: 0 8px; font-size: 15px; line-height: 20px; }
 .hint { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 6px 0; }
 .warn { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
 .selhead { font-size: 13px; margin-bottom: 4px; }

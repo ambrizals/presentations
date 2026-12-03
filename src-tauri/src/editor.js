@@ -14,6 +14,15 @@
   var editingBefore = '';
   var selBox, hoverBox;
 
+  // Mode edit: tanpa animasi (masuk slide, transisi). Elemen langsung tampil di keadaan akhir, jadi sisipan,
+  // geser, dan muat ulang tidak memutar ulang animasi dan tidak perlu menunggunya selesai.
+  (function () {
+    var st = document.createElement('style');
+    st.setAttribute('data-deck-editor', '');
+    st.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}';
+    (document.head || document.documentElement).appendChild(st);
+  })();
+
   function post(m) { try { parent.postMessage(m, '*'); } catch (e) {} }
   function slideEls() { return Array.prototype.slice.call(document.querySelectorAll('.slide')); }
 
@@ -65,14 +74,44 @@
     return k > 0 ? k : 1;
   }
   function rotOf(el) { var r = getComputedStyle(el).rotate; return r && r !== 'none' ? G.px(r, 0) : 0; }
+  // Node diagram: anak langsung [data-flow] ber-data-node. Posisinya `absolute` dengan left/top inline.
+  function isFlowNode(el) { var p = el.parentElement; return !!p && p.hasAttribute('data-flow') && el.hasAttribute('data-node'); }
+  function usesOffset(el, cs) { return cs.position === 'relative' || (cs.position === 'absolute' && isFlowNode(el)); }
+  // Panah diagram: hitung ulang `<g data-from data-to>` dari kotak node saat ini (sama dengan yang ditulis ke sumber).
+  function flowBox(n) {
+    var cs = getComputedStyle(n);
+    return { left: G.px(n.style.left, G.px(cs.left, 0)), top: G.px(n.style.top, G.px(cs.top, 0)),
+      width: G.px(n.style.width, n.offsetWidth), height: G.px(n.style.height, n.offsetHeight) };
+  }
+  function rerouteFlow(node) {
+    var flow = node && node.parentElement;
+    if (!flow || !flow.hasAttribute('data-flow')) return;
+    var boxes = {}, i;
+    for (i = 0; i < flow.children.length; i++) {
+      var c = flow.children[i], id = c.getAttribute('data-node');
+      if (id) boxes[id] = flowBox(c);
+    }
+    var edges = flow.querySelectorAll(':scope > svg[data-flow-edges] > g[data-from][data-to]');
+    for (i = 0; i < edges.length; i++) {
+      var g = edges[i], a = boxes[g.getAttribute('data-from')], b = boxes[g.getAttribute('data-to')];
+      if (!a || !b) continue;
+      var r = DeckFlow.edge(a, b);
+      var path = g.querySelector('path'), head = g.querySelector('polygon'), text = g.querySelector('text');
+      if (path) path.setAttribute('d', r.d);
+      if (head) head.setAttribute('points', r.head);
+      if (text) { text.setAttribute('x', r.label.x); text.setAttribute('y', r.label.y); }
+    }
+  }
   function isFlexParent(el) { var p = el.parentElement; return !!p && /flex/.test(getComputedStyle(p).display); }
   var REPLACED = /^(IMG|VIDEO|AUDIO|SVG|CANVAS|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/;
   function geoLimits(el) {
     var cs = getComputedStyle(el);
     var isSlide = el.classList.contains('slide');
-    var moveOk = !isSlide && (cs.position === 'static' || cs.position === 'relative');
+    var flowNode = isFlowNode(el) && cs.position === 'absolute';
+    var moveOk = !isSlide && (cs.position === 'static' || cs.position === 'relative' || flowNode);
     var inline = cs.display === 'inline' && !REPLACED.test(el.tagName.toUpperCase());
-    return { move: moveOk, resize: moveOk && !inline, rotate: moveOk && !inline };
+    // Konektor dihitung dari kotak tegak node, jadi node diagram tidak boleh diputar.
+    return { move: moveOk, resize: moveOk && !inline, rotate: moveOk && !inline && !flowNode };
   }
   function sizeOf(el) {
     var w = el.offsetWidth, h = el.offsetHeight;
@@ -95,8 +134,8 @@
     var zi = parseInt(cs.zIndex, 10);
     return {
       canMove: lim.move, canResize: lim.resize, canRotate: lim.rotate,
-      left: cs.position === 'relative' ? Math.round(G.px(cs.left, 0) * 100) / 100 : 0,
-      top: cs.position === 'relative' ? Math.round(G.px(cs.top, 0) * 100) / 100 : 0,
+      left: usesOffset(el, cs) ? Math.round(G.px(cs.left, 0) * 100) / 100 : 0,
+      top: usesOffset(el, cs) ? Math.round(G.px(cs.top, 0) * 100) / 100 : 0,
       w: Math.round(sz.w * 100) / 100, h: Math.round(sz.h * 100) / 100, rotate: rotOf(el),
       extraW: cs.boxSizing === 'border-box' ? 0 : G.px(cs.paddingLeft) + G.px(cs.paddingRight) + G.px(cs.borderLeftWidth) + G.px(cs.borderRightWidth),
       extraH: cs.boxSizing === 'border-box' ? 0 : G.px(cs.paddingTop) + G.px(cs.paddingBottom) + G.px(cs.borderTopWidth) + G.px(cs.borderBottomWidth),
@@ -117,7 +156,7 @@
         textDecoration: cs.textDecorationLine, color: cs.color, backgroundColor: cs.backgroundColor,
         textAlign: cs.textAlign, lineHeight: cs.lineHeight, width: el.offsetWidth + 'px',
         borderRadius: cs.borderRadius, padding: cs.padding, opacity: cs.opacity, objectFit: cs.objectFit,
-        justifyContent: cs.justifyContent
+        justifyContent: cs.justifyContent, borderColor: cs.borderTopColor, borderWidth: cs.borderTopWidth
       },
       geo: geoOf(el),
       attrs: {
@@ -164,6 +203,14 @@
     r.setAttribute('data-deck-handle', 'rotate');
     r.style.cssText = HANDLE_CSS + 'left:50%;top:-22px;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;cursor:grab!important';
     selBox.appendChild(r);
+    // Titik hubung diagram: tarik dari sini ke bentuk lain untuk membuat panah. Hanya tampil pada node diagram.
+    ['n', 'e', 's', 'w'].forEach(function (side) {
+      var p = document.createElement('div');
+      p.setAttribute('data-deck-port', side);
+      var pos = { n: 'left:50%;top:-26px', s: 'left:50%;top:calc(100% + 26px)', w: 'left:-26px;top:50%', e: 'left:calc(100% + 26px);top:50%' }[side];
+      p.style.cssText = 'position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border-radius:50%;background:' + ACCENT + ';border:2px solid #fff;pointer-events:auto;cursor:crosshair!important;display:none;' + pos;
+      selBox.appendChild(p);
+    });
   }
   // Kotak seleksi mengikuti rotasi elemen: pusat dari getBoundingClientRect, ukuran dari offsetWidth x skala.
   function placeSel(el) {
@@ -184,6 +231,7 @@
     var show = !gesture || gesture.mode !== 'move';
     for (var i = 0; i < selBox.children.length; i++) {
       var c = selBox.children[i], h = c.getAttribute('data-deck-handle');
+      if (c.hasAttribute('data-deck-port')) { c.style.display = el && el.isConnected && isFlowNode(el) && !gesture && !link ? '' : 'none'; continue; }
       var on = show && (h === 'rotate' || h === 'stem' ? lim.rotate : lim.resize);
       c.style.display = on ? '' : 'none';
     }
@@ -324,7 +372,7 @@
     gesture = {
       el: el, mode: mode, handle: handle, id: e.pointerId, x0: e.clientX, y0: e.clientY, started: false, k: k,
       before: el.getAttribute('style'), pos: cs.position,
-      left: cs.position === 'relative' ? G.px(cs.left, 0) : 0, top: cs.position === 'relative' ? G.px(cs.top, 0) : 0,
+      left: usesOffset(el, cs) ? G.px(cs.left, 0) : 0, top: usesOffset(el, cs) ? G.px(cs.top, 0) : 0,
       w: sz.w, h: sz.h, rot: rotOf(el), cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2,
       borderBox: cs.boxSizing === 'border-box', flex: isFlexParent(el),
       extra: {
@@ -359,7 +407,7 @@
       var imgLike = g.kind === 'image' || g.kind === 'video';
       // Teks: pegangan sudut menskalakan ukuran huruf agar teks mengisi kotak seleksi (seperti editor kanvas);
       // pegangan sisi hanya mengubah lebar sehingga teks mengalir ulang.
-      var scaleText = g.kind === 'text' && g.handle.length === 2;
+      var scaleText = g.kind === 'text' && g.handle.length === 2 && !isFlowNode(g.el);
       var lock = scaleText ? true : imgLike ? !e.shiftKey : e.shiftKey;
       var r = G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
       var css = G.cssSize({ w: r.w, h: r.h }, g.borderBox, g.extra);
@@ -395,9 +443,11 @@
       out.top = G.round(g.top + (ty - cyNow) / g.k) + 'px';
       setLive(g.el, { left: out.left, top: out.top });
     }
+    if (isFlowNode(g.el)) rerouteFlow(g.el);
   }
   function restoreStyle(el, text) {
     if (text === null || text === undefined) el.removeAttribute('style'); else el.setAttribute('style', text);
+    if (isFlowNode(el)) rerouteFlow(el);
   }
   function endGesture(commit) {
     var g = gesture;
@@ -414,8 +464,59 @@
     refresh();
   }
 
+  // ---- hubungkan node diagram: tarik dari titik hubung ke node lain di diagram yang sama
+  var link = null;
+  var linkSvg = null, linkLine = null, linkBox = null;
+  function ensureLinkUi() {
+    if (linkSvg) return;
+    linkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    linkSvg.setAttribute('data-deck-editor', '');
+    linkSvg.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483646;display:none';
+    linkLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    linkLine.setAttribute('stroke', ACCENT);
+    linkLine.setAttribute('stroke-width', '3');
+    linkLine.setAttribute('stroke-dasharray', '8 6');
+    linkSvg.appendChild(linkLine);
+    document.documentElement.appendChild(linkSvg);
+    linkBox = mkBox('border:3px solid #22c55e;border-radius:6px;');
+  }
+  function linkTargetAt(x, y) {
+    var els = document.elementsFromPoint(x, y);
+    for (var i = 0; i < els.length; i++) {
+      var n = els[i].closest && els[i].closest('[data-node]');
+      if (n && !n.hasAttribute('data-deck-editor') && n !== link.el && n.parentElement === link.el.parentElement) return n;
+    }
+    return null;
+  }
+  function beginLink(e) {
+    if (!sel || !isFlowNode(sel)) return;
+    ensureLinkUi();
+    var r = sel.getBoundingClientRect();
+    link = { el: sel, id: e.pointerId, x0: r.left + r.width / 2, y0: r.top + r.height / 2, target: null };
+    linkLine.setAttribute('x1', link.x0); linkLine.setAttribute('y1', link.y0);
+    linkLine.setAttribute('x2', e.clientX); linkLine.setAttribute('y2', e.clientY);
+    linkSvg.style.display = 'block';
+  }
+  function updateLink(e) {
+    linkLine.setAttribute('x2', e.clientX); linkLine.setAttribute('y2', e.clientY);
+    link.target = linkTargetAt(e.clientX, e.clientY);
+    place(linkBox, link.target);
+  }
+  function endLink(commit) {
+    var l = link;
+    if (!l) return;
+    link = null;
+    linkSvg.style.display = 'none';
+    linkBox.style.display = 'none';
+    suppressClick = Date.now() + 150;
+    if (!commit || !l.target) return;
+    var from = addressOf(l.el), to = addressOf(l.target);
+    if (from && to) post({ type: 'edit:connect', from: from, to: to });
+  }
+
   window.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 || editing || gesture) return;
+    if (e.button !== 0 || editing || gesture || link) return;
+    if (e.target instanceof Element && e.target.hasAttribute('data-deck-port')) { beginLink(e); return; }
     var h = e.target instanceof Element ? e.target.getAttribute('data-deck-handle') : null;
     if (h && sel) { beginGesture(e, sel, h === 'rotate' ? 'rotate' : 'resize', h); return; }
     var t = pick(e);
@@ -425,10 +526,16 @@
     if (target !== sel) select(target);
     beginGesture(e, target, 'move', null);
   }, true);
-  window.addEventListener('pointermove', function (e) { if (gesture && e.pointerId === gesture.id) updateGesture(e); }, true);
-  window.addEventListener('pointerup', function (e) { if (gesture && e.pointerId === gesture.id) { updateGesture(e); endGesture(true); } }, true);
-  window.addEventListener('pointercancel', function () { endGesture(false); }, true);
-  window.addEventListener('blur', function () { endGesture(false); });
+  window.addEventListener('pointermove', function (e) {
+    if (link && e.pointerId === link.id) updateLink(e);
+    else if (gesture && e.pointerId === gesture.id) updateGesture(e);
+  }, true);
+  window.addEventListener('pointerup', function (e) {
+    if (link && e.pointerId === link.id) { updateLink(e); endLink(true); }
+    else if (gesture && e.pointerId === gesture.id) { updateGesture(e); endGesture(true); }
+  }, true);
+  window.addEventListener('pointercancel', function () { endGesture(false); endLink(false); }, true);
+  window.addEventListener('blur', function () { endGesture(false); endLink(false); });
 
   ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'contextmenu', 'dragstart'].forEach(function (type) {
     window.addEventListener(type, function (e) { if (!insideEditing(e)) stop(e); }, true);
@@ -469,6 +576,7 @@
       return;
     }
     if (gesture && k === 'escape') { stop(e); endGesture(false); return; }
+    if (link && k === 'escape') { stop(e); endLink(false); return; }
     if (sel && /^arrow(left|right|up|down)$/.test(k) && !mod && !e.altKey && geoLimits(sel).move) { stop(e); nudge(k, e.shiftKey ? 10 : 1); return; }
     if (mod && k === 'z') { stop(e); post({ type: 'edit:key', key: e.shiftKey ? 'redo' : 'undo' }); return; }
     if (mod && k === 'd') { stop(e); post({ type: 'edit:key', key: 'duplicate' }); return; }
@@ -481,7 +589,7 @@
   function nudge(k, step) {
     var cs = getComputedStyle(sel), a = addressOf(sel);
     if (!a) return;
-    var left = cs.position === 'relative' ? G.px(cs.left, 0) : 0, top = cs.position === 'relative' ? G.px(cs.top, 0) : 0;
+    var left = usesOffset(sel, cs) ? G.px(cs.left, 0) : 0, top = usesOffset(sel, cs) ? G.px(cs.top, 0) : 0;
     if (k === 'arrowleft') left -= step; else if (k === 'arrowright') left += step;
     else if (k === 'arrowup') top -= step; else top += step;
     var out = {};
@@ -489,6 +597,7 @@
     if (k === 'arrowleft' || k === 'arrowright') out.left = G.round(left) + 'px'; else out.top = G.round(top) + 'px';
     snapshot = { slide: a.slide, path: a.path, style: sel.getAttribute('style') };
     setLive(sel, out);
+    if (isFlowNode(sel)) rerouteFlow(sel);
     post({ type: 'edit:style', slide: a.slide, path: a.path, style: out, nudge: true });
     refresh();
   }
@@ -504,6 +613,7 @@
       var k;
       if (m.style) for (k in m.style) { if (m.style[k] === null) el.style.removeProperty(k); else el.style.setProperty(k, m.style[k]); }
       if (m.attrs) for (k in m.attrs) { if (m.attrs[k] === null) el.removeAttribute(k); else el.setAttribute(k, m.attrs[k]); }
+      if (isFlowNode(el)) rerouteFlow(el);
       if (el === sel) refresh();
     } else if (m.type === 'edit:revert') {
       // Host menolak perubahan geometri (mis. elemen buatan skrip): kembalikan gaya sebelum gestur.

@@ -19,6 +19,7 @@ import { blocks, MEDIA_EXTENSIONS, mediaKind, mediaSnippet } from "../lib/mediaS
 import { useDeckEditor } from "../composables/useDeckEditor";
 import { countGotoTo, parseDeck, type SlideInfo, type ThemeVar } from "../lib/deckSource";
 import { slideLayouts } from "../lib/slideLayouts";
+import type { FlowShape } from "../lib/flowchart";
 import { askSaveChanges, confirmAction } from "../lib/dialog";
 import ChatPanel from "../components/studio/ChatPanel.vue";
 import HistoryDialog from "../components/studio/HistoryDialog.vue";
@@ -189,6 +190,11 @@ function insertBlock(kind: "title" | "text" | "list" | "button") {
   const next = slides.value[currentSlide.value + 1];
   const target = next ? (next.id ?? String(currentSlide.value + 2)) : (slides.value[0]?.id ?? "1");
   editor.insertEl(currentSlide.value, blocks().button(target));
+}
+
+function insertFlow(shape: FlowShape) {
+  const label = { terminal: t("templates.flow.terminal"), process: t("templates.flow.process"), decision: t("templates.flow.decision"), end: t("templates.flow.end") }[shape];
+  editor.addFlowNode(currentSlide.value, shape, label);
 }
 
 async function importMedia(path: string): Promise<string | null> {
@@ -477,7 +483,7 @@ onBeforeUnmount(() => {
           @edit="editor.handleMessage"
         >
           <template #tools>
-            <InsertBar v-if="mode === 'edit'" :disabled="!deck.loaded.value" @block="insertBlock" @media="insertMedia()" />
+            <InsertBar v-if="mode === 'edit'" :disabled="!deck.loaded.value" @block="insertBlock" @media="insertMedia()" @flow="insertFlow" />
           </template>
         </PreviewPane>
       </section>
@@ -492,6 +498,7 @@ onBeforeUnmount(() => {
           <InspectorPanel
             v-show="tab === 'design'"
             :sel="editor.selection.value"
+            :flow="editor.flow.value"
             :editing="editor.editing.value"
             :theme="theme"
             :slides="slides"
@@ -509,6 +516,8 @@ onBeforeUnmount(() => {
             @reset-position="editor.resetPosition"
             @reset-size="editor.resetSize"
             @layer="editor.setLayer"
+            @flow-connect="editor.connectFlow"
+            @flow-disconnect="editor.disconnectFlow"
             @undo="editor.undo"
             @redo="editor.redo"
           />

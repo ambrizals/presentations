@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOp, check, countGotoTo, parseDeck, sanitizeInline } from "./deckSource";
+import { applyOp, check, countGotoTo, parseDeck, readFlow, sanitizeInline } from "./deckSource";
 import { DeckSourceError, validateAttr, validateStyle } from "./styleProps";
 
 const DOC = `<!doctype html>
@@ -295,5 +295,81 @@ describe("addressing", () => {
     const doc = `<div class="slide"><img alt='a "q" &amp; b' src="assets/a.png"></div>`;
     const r = applyOp(doc, { t: "attr", slide: 0, path: [0], name: "alt", value: 'x "y" & z' });
     expect(r.html).toContain('alt="x &quot;y&quot; &amp; z"');
+  });
+});
+
+describe("flowchart ops", () => {
+  const SLIDE = `<!doctype html><html><body><div id="stage">\n  <section class="slide">\n    <h2>Alur</h2>\n  </section>\n</div></body></html>\n`;
+  const add = (html: string, flow: number[] | null, shape: "terminal" | "process" | "decision" | "end", label = "X") =>
+    applyOp(html, { t: "flowAdd", slide: 0, flow, shape, label });
+
+  function build() {
+    const a = add(SLIDE, null, "terminal", "Mulai");
+    const b = add(a.html, [1], "decision", "Cek?");
+    return add(b.html, [1], "end", "Selesai");
+  }
+
+  it("creates a flow with one node and selects the node", () => {
+    const r = add(SLIDE, null, "terminal", "Mulai <b>");
+    expect(r.html).toContain("data-flow");
+    expect(r.html).toContain('data-node="n1"');
+    expect(r.html).toContain("Mulai &lt;b&gt;");
+    expect(r.selection).toEqual({ slide: 0, path: [1, 1] });
+    expect(() => check(r.html, { ...r.selection!, tag: "div", text: "Mulai <b>" })).not.toThrow();
+  });
+
+  it("adds nodes with fresh ids to an existing flow", () => {
+    const r = build();
+    expect(r.html).toContain('data-node="n2"');
+    expect(r.html).toContain('data-node="n3"');
+    expect(r.selection).toEqual({ slide: 0, path: [1, 3] });
+  });
+
+  it("connects, relabels and disconnects", () => {
+    let html = build().html;
+    html = applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n1", to: "n2", label: "" }).html;
+    html = applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n2", to: "n3", label: "Ya" }).html;
+    expect(html).toMatch(/<g data-from="n1" data-to="n2"/);
+    expect(html).toContain('data-label="Ya"');
+    expect(html).not.toContain("url(");
+    const again = applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n2", to: "n3", label: "Tidak" }).html;
+    expect(again.match(/data-from="n2"/g)).toHaveLength(1);
+    expect(again).toContain('data-label="Tidak"');
+    const info = readFlow(again, { slide: 0, path: [1, 2] })!;
+    expect(info.node).toBe("n2");
+    expect(info.edges.map((e) => `${e.from}>${e.to}`)).toEqual(["n1>n2", "n2>n3"]);
+    const cut = applyOp(again, { t: "flowDisconnect", slide: 0, flow: [1], from: "n1", to: "n2" }).html;
+    expect(readFlow(cut, { slide: 0, path: [1] })!.edges).toHaveLength(1);
+  });
+
+  it("rejects bad connections and colours", () => {
+    const html = build().html;
+    expect(code(() => applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n1", to: "n1", label: "" }))).toBe("invalid");
+    expect(code(() => applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n1", to: "n9", label: "" }))).toBe("invalid");
+    expect(code(() => applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n1", to: "n2", label: "", stroke: "red;x" }))).toBe("invalid");
+    expect(code(() => applyOp(html, { t: "flowAdd", slide: 0, flow: [0], shape: "process", label: "" }))).toBe("invalid");
+  });
+
+  it("re-routes edges when a node moves and drops edges of removed nodes", () => {
+    let html = build().html;
+    html = applyOp(html, { t: "flowConnect", slide: 0, flow: [1], from: "n1", to: "n2", label: "" }).html;
+    const before = /<path d="([^"]+)"/.exec(html)![1];
+    const moved = applyOp(html, { t: "style", slide: 0, path: [1, 2], style: { left: "900px", top: "400px" } }).html;
+    expect(/<path d="([^"]+)"/.exec(moved)![1]).not.toBe(before);
+    const gone = applyOp(moved, { t: "remove", slide: 0, path: [1, 2] }).html;
+    expect(gone).not.toContain("data-from=");
+  });
+
+  it("gives a duplicated node a new id", () => {
+    const html = build().html;
+    const r = applyOp(html, { t: "duplicate", slide: 0, path: [1, 1] });
+    const ids = [...r.html.matchAll(/data-node="(n\d+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(4);
+  });
+
+  it("leaves non-flow geometry edits alone", () => {
+    const r = applyOp(DOC, { t: "style", slide: 0, path: [0], style: { left: "5px", position: "relative" } });
+    expect(r.html).not.toContain("data-flow");
   });
 });

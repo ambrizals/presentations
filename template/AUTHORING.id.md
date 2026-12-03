@@ -27,6 +27,7 @@ Pengguna mengubah presentasi dengan klik elemen (tanpa kode). Itu hanya bekerja 
 - Atur tampilan lewat CSS variable di `:root` (`--bg`, `--fg`, `--accent`, `--font`, ...) dan kelas; Studio mengubah variabel itu lewat pemilih tema. Pakai atribut `style` inline hanya untuk penyesuaian kecil.
 - Media memakai `src` relatif ke `assets/` (`<img src="assets/foto.png">`, `<video src="assets/klip.mp4" controls>`).
 - Hindari markup bertingkat yang tidak perlu; satu blok teks = satu elemen.
+- Flowchart: pakai `<div data-flow style="position: relative; width: 1640px; height: 620px">` berisi satu `<svg data-flow-edges ...></svg>` dan elemen node `<div data-node="n1" data-shape="terminal|process|decision|end" style="position: absolute; left: Npx; top: Npx; width: Npx; height: Npx">Label</div>`. Gambar panah di dalam svg sebagai `<g data-from="n1" data-to="n2" data-stroke="#1f2937"><path d="..." fill="none" stroke="#1f2937" stroke-width="3"/><polygon points="..." fill="#1f2937"/></g>` (tanpa `marker`/`url()`, tanpa skrip). Id node harus unik (`n1`, `n2`, ...); Studio menghitung ulang panah saat node digeser.
 
 ## Interaktivitas (sudah ada di engine template)
 | Kebutuhan | Cara |

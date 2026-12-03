@@ -1,9 +1,28 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { FlowShape } from "../../lib/flowchart";
 
 const { t } = useI18n();
 defineProps<{ disabled?: boolean }>();
-const emit = defineEmits<{ block: [kind: "title" | "text" | "list" | "button"]; media: [] }>();
+const emit = defineEmits<{ block: [kind: "title" | "text" | "list" | "button"]; media: []; flow: [shape: FlowShape] }>();
+
+// Pilihan bentuk diagram (popover di atas dock).
+const flowOpen = ref(false);
+const shapes = computed<{ shape: FlowShape; label: string }[]>(() => [
+  { shape: "terminal", label: t("studio.insert.flowTerminal") },
+  { shape: "process", label: t("studio.insert.flowProcess") },
+  { shape: "decision", label: t("studio.insert.flowDecision") },
+  { shape: "end", label: t("studio.insert.flowEnd") },
+]);
+function pickShape(shape: FlowShape) {
+  flowOpen.value = false;
+  emit("flow", shape);
+}
+function onFocusOut(e: FocusEvent) {
+  const root = e.currentTarget as HTMLElement;
+  if (!root.contains(e.relatedTarget as Node | null)) flowOpen.value = false;
+}
 </script>
 
 <template>
@@ -24,6 +43,19 @@ const emit = defineEmits<{ block: [kind: "title" | "text" | "list" | "button"]; 
     <button class="item" :disabled="disabled" :aria-label="t('studio.insert.button')" :data-tip="t('studio.insert.button')" @click="emit('block', 'button')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" /><path d="M9 12h6" /></svg>
     </button>
+    <div class="flow" @focusout="onFocusOut" @keydown.esc="flowOpen = false">
+      <button class="item wide" :disabled="disabled" :aria-label="t('studio.insert.flow')" :aria-expanded="flowOpen" aria-haspopup="menu" :data-tip="t('studio.insert.flowTip')" @click="flowOpen = !flowOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="4" rx="2" /><path d="M12 7v3M12 10l-4 3.5 4 3.5 4-3.5zM12 17v2" /><rect x="9" y="19" width="6" height="2" rx="1" /></svg>
+      </button>
+      <div v-if="flowOpen" class="pop" role="menu">
+        <button v-for="s in shapes" :key="s.shape" class="item" role="menuitem" :aria-label="s.label" :data-tip="s.label" @click="pickShape(s.shape)">
+          <svg v-if="s.shape === 'terminal'" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="5" /></svg>
+          <svg v-else-if="s.shape === 'process'" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /></svg>
+          <svg v-else-if="s.shape === 'decision'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12 12 21 3 12z" /></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4.5" /></svg>
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -54,6 +86,12 @@ const emit = defineEmits<{ block: [kind: "title" | "text" | "list" | "button"]; 
 }
 .item.wide::after { white-space: normal; width: 230px; text-align: center; }
 .item:hover:not(:disabled)::after, .item:focus-visible::after { opacity: 1; }
+.flow { position: relative; }
+.pop {
+  position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%);
+  display: flex; gap: 6px; padding: 6px 8px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
+}
 @media (prefers-reduced-motion: reduce) {
   .item, .insert, .item::after { transition: none; }
   .item:hover:not(:disabled), .item:focus-visible { transform: none; }

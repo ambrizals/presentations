@@ -1,5 +1,6 @@
-import { ref } from "vue";
-import { applyOp, check, type Op, type Ref as ElementRef } from "../lib/deckSource";
+import { computed, ref } from "vue";
+import { applyOp, check, readFlow, type FlowInfo, type Op, type Ref as ElementRef } from "../lib/deckSource";
+import { DEFAULT_SIZE, isFlowShape, type FlowShape } from "../lib/flowchart";
 import { DeckSourceError } from "../lib/styleProps";
 import { t } from "../i18n";
 import { errorText } from "../lib/errors";
@@ -81,6 +82,7 @@ function cleanGeo(v: unknown): Geo | null {
 /** Properti yang boleh dikirim gestur dari iframe (selebihnya ditolak sebelum menyentuh validator). */
 const GEO_KEYS = new Set(["position", "left", "top", "width", "height", "rotate", "flex", "font-size"]);
 
+
 /** `postMessage` memakai structured clone yang menolak Proxy reaktif Vue, jadi kirim salinan polos. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
@@ -157,7 +159,19 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
           style[k] = v as string | null;
         }
         if (!Object.keys(style).length) return;
+        // Panah diagram sudah ikut bergerak langsung di iframe (flow-geom.js); sumber ditulis ulang oleh applyOp (flowSync).
         if (!usable() || !runOp({ t: "style", slide: s.slide, path: s.path, style }, false, m.nudge === true ? `geo:${s.slide}:${s.path.join(".")}` : undefined)) revert();
+        return;
+      }
+      case "edit:connect": {
+        // Tarik dari titik hubung ke node lain. Keduanya harus node dalam diagram yang sama; id dibaca dari sumber,
+        // bukan dari iframe.
+        const to = m.to as Record<string, unknown> | null;
+        if (!isAddr(m.from as Record<string, unknown> ?? {}) || !to || typeof to !== "object" || !isAddr(to) || !usable()) return;
+        const a = m.from as ElementRef, b = to as unknown as ElementRef;
+        const fa = readFlow(deck.html.value, a), fb = readFlow(deck.html.value, b);
+        if (!fa?.node || !fb?.node || a.slide !== b.slide || fa.flow.join(".") !== fb.flow.join(".") || fa.node === fb.node) return;
+        runOp({ t: "flowConnect", slide: a.slide, flow: fa.flow, from: fa.node, to: fb.node, label: "" });
         return;
       }
       case "edit:editing":
@@ -189,6 +203,12 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     }
     return s;
   }
+
+  /** Informasi diagram untuk elemen terpilih (null bila bukan bagian diagram). */
+  const flow = computed<FlowInfo | null>(() => {
+    const s = selection.value;
+    return s && !s.generated ? readFlow(deck.html.value, s) : null;
+  });
 
   function setStyle(style: Record<string, string | null>, key?: string) {
     const s = usable();
@@ -235,10 +255,16 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     if (Object.keys(style).length) setStyle(style);
   }
   function resetPosition() {
-    setStyle({ left: null, top: null, rotate: null, "z-index": null, position: null }, "reset-position");
+    // Node diagram selalu `absolute` dengan left/top; hanya lapisan yang boleh dikembalikan.
+    if (flow.value?.node) setStyle({ "z-index": null }, "reset-position");
+    else setStyle({ left: null, top: null, rotate: null, "z-index": null, position: null }, "reset-position");
   }
   function resetSize() {
-    setStyle({ width: null, height: null, flex: null }, "reset-size");
+    const node = flow.value?.nodes.find((n) => n.id === flow.value?.node);
+    if (node) {
+      const size = DEFAULT_SIZE[isFlowShape(node.shape) ? node.shape : "process"];
+      setStyle({ width: px(size.width), height: px(size.height) }, "reset-size");
+    } else setStyle({ width: null, height: null, flex: null }, "reset-size");
   }
   /** Lapisan lewat z-index; elemen `static` diberi `position: relative` agar z-index berlaku. */
   function setLayer(to: "front" | "forward" | "backward" | "back") {
@@ -274,6 +300,21 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     runOp({ t: "insert", slide, after, html });
   }
 
+  /** Tambah bentuk diagram: ke diagram terpilih, atau buat diagram baru di akhir slide. */
+  function addFlowNode(slide: number, shape: FlowShape, label: string) {
+    const s = selection.value && !selection.value.generated && selection.value.slide === slide ? selection.value : null;
+    const target = s ? readFlow(deck.html.value, s) : null;
+    runOp({ t: "flowAdd", slide, flow: target ? target.flow : null, shape, label });
+  }
+  function connectFlow(from: string, to: string, label: string) {
+    const f = flow.value, s = selection.value;
+    if (f && s) runOp({ t: "flowConnect", slide: s.slide, flow: f.flow, from, to, label });
+  }
+  function disconnectFlow(from: string, to: string) {
+    const f = flow.value, s = selection.value;
+    if (f && s) runOp({ t: "flowDisconnect", slide: s.slide, flow: f.flow, from, to });
+  }
+
   function undo() {
     if (!deck.undo()) say(t("errors.editor.nothingToUndo"));
   }
@@ -286,5 +327,5 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     post({ type: "edit:blur" });
   }
 
-  return { selection, editing, handleMessage, runOp, setStyle, setGeometry, resetPosition, resetSize, setLayer, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, undo, redo, clear };
+  return { selection, flow, editing, handleMessage, runOp, setStyle, setGeometry, resetPosition, resetSize, setLayer, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, addFlowNode, connectFlow, disconnectFlow, undo, redo, clear };
 }

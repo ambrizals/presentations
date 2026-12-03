@@ -9,6 +9,10 @@ import { parse, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import {
   DeckSourceError, escapeAttr, escapeText, validateAttr, validateStyle, validateThemeValue,
 } from "./styleProps";
+import {
+  DEFAULT_SIZE, EDGES_OPEN, HEX_RE, INK, LABEL_MAX, NODE_ID_RE, edgeMarkup, flowSnippet, isFlowShape, nodeSnippet, slotFor,
+  type Box, type FlowEdge, type FlowShape,
+} from "./flowchart";
 
 type Node = DefaultTreeAdapterMap["node"];
 type El = DefaultTreeAdapterMap["element"];
@@ -30,7 +34,16 @@ export type Op =
   | { t: "slide-dup"; index: number }
   | { t: "slide-del"; index: number }
   | { t: "slide-move"; from: number; to: number }
-  | { t: "theme"; name: string; value: string };
+  | { t: "theme"; name: string; value: string }
+  /** Flowchart: `flow` = alamat wadah `[data-flow]`; null pada `flowAdd` membuat wadah baru di akhir slide. */
+  | { t: "flowAdd"; slide: number; flow: number[] | null; shape: FlowShape; label: string }
+  | { t: "flowConnect"; slide: number; flow: number[]; from: string; to: string; label: string; stroke?: string }
+  | { t: "flowDisconnect"; slide: number; flow: number[]; from: string; to: string }
+  | { t: "flowSync"; slide: number; flow: number[] };
+
+export interface FlowNodeInfo { id: string; shape: string; label: string }
+export interface FlowEdgeInfo { from: string; to: string; label: string; stroke: string }
+export interface FlowInfo { flow: number[]; node: string | null; nodes: FlowNodeInfo[]; edges: FlowEdgeInfo[] }
 
 export interface OpResult { html: string; selection: Ref | null }
 
@@ -279,7 +292,150 @@ function insertAfterEdit(html: string, e: El, snippet: string, host = false): Ed
   return { start: end, end, text: `\n${indent}${host ? reindent(snippet, indent) : snippet}` };
 }
 
+// ------------------------------------------------------------------ flowchart
+
+const attrOf = (e: El, name: string) => e.attrs.find((a) => a.name === name)?.value;
+const isFlowEl = (e: El) => attrOf(e, "data-flow") !== undefined;
+
+function flowAt(doc: Doc, slide: number, path: number[]): El {
+  const e = elAt(doc, { slide, path });
+  if (!isFlowEl(e)) throw new DeckSourceError("invalid", "errors.source.notFlow");
+  return e;
+}
+
+/** Wadah `[data-flow]` terdekat DI ATAS elemen (bukan dirinya sendiri), sebagai alamat; null bila tidak ada. */
+function flowAncestor(doc: Doc, ref: Ref): number[] | null {
+  const slide = slideAt(doc, ref.slide);
+  let cur: El | null = parentEl(elAt(doc, ref));
+  while (cur && cur !== slide) {
+    if (isFlowEl(cur)) return pathOf(slide, cur);
+    cur = parentEl(cur);
+  }
+  return null;
+}
+
+function parentEl(e: El): El | null {
+  const p = e.parentNode as Node | null;
+  return p && isEl(p) ? p : null;
+}
+
+function boxOf(n: El): Box {
+  const decls = new Map(parseDecls(attrOf(n, "style") ?? ""));
+  const shape = attrOf(n, "data-shape");
+  const def = isFlowShape(shape) ? DEFAULT_SIZE[shape] : { width: 200, height: 80 };
+  const px = (k: string, fallback: number) => {
+    const v = parseFloat(decls.get(k) ?? "");
+    return Number.isFinite(v) ? v : fallback;
+  };
+  return { left: px("left", 0), top: px("top", 0), width: px("width", def.width), height: px("height", def.height) };
+}
+
+function readEdges(svg: El | undefined): FlowEdge[] {
+  if (!svg) return [];
+  const out: FlowEdge[] = [];
+  for (const g of kids(svg)) {
+    const from = attrOf(g, "data-from"), to = attrOf(g, "data-to");
+    if (g.tagName !== "g" || !from || !to) continue;
+    const stroke = attrOf(g, "data-stroke") ?? INK;
+    out.push({ from, to, label: attrOf(g, "data-label") ?? "", stroke: HEX_RE.test(stroke) ? stroke : INK });
+  }
+  return out;
+}
+
+function flowParts(flow: El) {
+  return {
+    svg: kids(flow).find((k) => k.tagName === "svg" && attrOf(k, "data-flow-edges") !== undefined),
+    nodes: kids(flow).filter((k) => attrOf(k, "data-node") !== undefined),
+  };
+}
+
+function freeId(taken: Set<string>): string {
+  for (let i = 1; ; i++) if (!taken.has(`n${i}`)) return `n${i}`;
+}
+
+/**
+ * Samakan konektor dengan posisi node: hitung ulang tiap `<g>`, buang konektor yang ujungnya hilang, dan beri id baru
+ * pada node berid ganda (hasil duplikasi). `mutate` memungkinkan operasi hubungkan/putus memakai jalur yang sama.
+ */
+function syncFlow(html: string, slide: number, path: number[], mutate?: (edges: FlowEdge[], ids: Set<string>) => FlowEdge[]): string {
+  const doc = parseDoc(html);
+  const flow = flowAt(doc, slide, path);
+  const { svg, nodes } = flowParts(flow);
+  const edits: Edit[] = [];
+  const taken = new Set(nodes.map((n) => attrOf(n, "data-node")!).filter((id) => NODE_ID_RE.test(id)));
+  const boxes = new Map<string, Box>();
+  for (const n of nodes) {
+    let id = attrOf(n, "data-node")!;
+    if (!NODE_ID_RE.test(id) || boxes.has(id)) {
+      id = freeId(taken);
+      taken.add(id);
+      edits.push(setAttrEdit(html, n, "data-node", id));
+    }
+    boxes.set(id, boxOf(n));
+  }
+  let edges = readEdges(svg);
+  if (mutate) edges = mutate(edges, new Set(boxes.keys()));
+  edges = edges.filter((e) => e.from !== e.to && boxes.has(e.from) && boxes.has(e.to));
+
+  const markup = edges.map((e) => edgeMarkup(e, boxes.get(e.from)!, boxes.get(e.to)!));
+  if (svg) {
+    const l = loc(svg);
+    if (!l.endTag || !l.startTag) throw new DeckSourceError("unsupported", "errors.source.noCloseTag");
+    const ind = indentAt(html, l.startOffset);
+    const inner = markup.length ? `\n${ind}  ${markup.join(`\n${ind}  `)}\n${ind}` : "";
+    edits.push({ start: l.startTag.endOffset, end: l.endTag.startOffset, text: inner });
+  } else {
+    const fl = loc(flow);
+    if (!fl.startTag) throw new DeckSourceError("implied", "errors.source.implied");
+    const ind = indentAt(html, fl.startOffset);
+    const inner = markup.length ? `\n${ind}    ${markup.join(`\n${ind}    `)}\n${ind}  ` : "";
+    edits.push({ start: fl.startTag.endOffset, end: fl.startTag.endOffset, text: `\n${ind}  ${EDGES_OPEN}${inner}</svg>` });
+  }
+  return splice(html, edits);
+}
+
+/** Struktur diagram untuk Inspector. `ref` boleh wadahnya, node, atau isi node; null bila bukan bagian diagram. */
+export function readFlow(html: string, ref: Ref): FlowInfo | null {
+  try {
+    const doc = parseDoc(html);
+    const slide = slideAt(doc, ref.slide);
+    const target = elAt(doc, ref);
+    let flow: El | null = null;
+    let nodeEl: El | null = null;
+    let cur: El | null = target;
+    while (cur && cur !== slide) {
+      if (isFlowEl(cur)) { flow = cur; break; }
+      if (attrOf(cur, "data-node") !== undefined) nodeEl = cur;
+      cur = parentEl(cur);
+    }
+    if (!flow) return null;
+    const path = pathOf(slide, flow);
+    if (!path) return null;
+    const { svg, nodes } = flowParts(flow);
+    return {
+      flow: path,
+      node: nodeEl && nodeEl.parentNode === flow ? attrOf(nodeEl, "data-node") ?? null : null,
+      nodes: nodes.map((n) => ({ id: attrOf(n, "data-node")!, shape: attrOf(n, "data-shape") ?? "process", label: norm(textOf(n, true)) })),
+      edges: readEdges(svg).map((e) => ({ ...e })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const GEOMETRY_KEYS = ["left", "top", "width", "height"];
+
+/** Terapkan operasi; perubahan pada isi diagram juga menyelaraskan konektornya. */
 export function applyOp(html: string, op: Op): OpResult {
+  const result = applyBase(html, op);
+  const touchesNode =
+    (op.t === "style" && GEOMETRY_KEYS.some((k) => k in op.style)) || op.t === "remove" || op.t === "duplicate" || op.t === "move";
+  if (!touchesNode || !("path" in op) || !op.path.length) return result;
+  const flow = flowAncestor(parseDoc(html), op);
+  return flow ? { ...result, html: syncFlow(result.html, op.slide, flow) } : result;
+}
+
+function applyBase(html: string, op: Op): OpResult {
   const doc = parseDoc(html);
   const result = (h: string, selection: Ref | null = null): OpResult => ({ html: h, selection });
 
@@ -415,7 +571,53 @@ export function applyOp(html: string, op: Op): OpResult {
       if (!done) throw new DeckSourceError("not-found", "errors.source.varMissing", { name: op.name });
       return result(splice(html, [done]), null);
     }
+    case "flowAdd": {
+      if (!isFlowShape(op.shape)) throw new DeckSourceError("invalid", "errors.source.flowShape");
+      const label = op.label.slice(0, LABEL_MAX);
+      if (op.flow === null) {
+        const { left, top } = slotFor(0);
+        const made = applyBase(html, { t: "insert", slide: op.slide, after: null, html: flowSnippet(nodeSnippet("n1", op.shape, label, left, top)) });
+        const at = made.selection?.path[0] ?? 0;
+        return result(made.html, { slide: op.slide, path: [at, 1] });
+      }
+      const flow = flowAt(doc, op.slide, op.flow);
+      const { nodes } = flowParts(flow);
+      const taken = new Set(nodes.map((n) => attrOf(n, "data-node")!));
+      const { left, top } = slotFor(nodes.length);
+      const snippet = nodeSnippet(freeId(taken), op.shape, label, left, top);
+      const list = kids(flow);
+      const last = list[list.length - 1];
+      const edit: Edit = last
+        ? insertAfterEdit(html, last, snippet, true)
+        : { start: loc(flow).startTag!.endOffset, end: loc(flow).startTag!.endOffset, text: `\n${indentAt(html, loc(flow).startOffset)}  ${snippet}` };
+      const next = syncFlow(splice(html, [edit]), op.slide, op.flow);
+      return result(next, { slide: op.slide, path: [...op.flow, list.length] });
+    }
+    case "flowConnect": {
+      const stroke = op.stroke ?? INK;
+      if (!HEX_RE.test(stroke)) throw new DeckSourceError("invalid", "errors.source.flowColor");
+      const label = op.label.trim().slice(0, LABEL_MAX);
+      const next = syncFlow(html, op.slide, op.flow, (edges, ids) => {
+        if (op.from === op.to || !ids.has(op.from) || !ids.has(op.to)) throw new DeckSourceError("invalid", "errors.source.flowNode");
+        const rest = edges.filter((e) => !(e.from === op.from && e.to === op.to));
+        return [...rest, { from: op.from, to: op.to, label, stroke }];
+      });
+      return result(next, flowNodeRef(next, op.slide, op.flow, op.from));
+    }
+    case "flowDisconnect": {
+      const next = syncFlow(html, op.slide, op.flow, (edges) => edges.filter((e) => !(e.from === op.from && e.to === op.to)));
+      return result(next, flowNodeRef(next, op.slide, op.flow, op.from));
+    }
+    case "flowSync":
+      return result(syncFlow(html, op.slide, op.flow), null);
   }
+}
+
+/** Alamat node berid `id` di dalam wadah; null bila tidak ada. */
+function flowNodeRef(html: string, slide: number, flow: number[], id: string): Ref | null {
+  const f = flowAt(parseDoc(html), slide, flow);
+  const i = kids(f).findIndex((k) => attrOf(k, "data-node") === id);
+  return i < 0 ? null : { slide, path: [...flow, i] };
 }
 
 export { pathOf, DeckSourceError };

@@ -33,5 +33,11 @@
     "p1": "First point",
     "p2": "Second point",
     "button": "Button"
+  },
+  "flow": {
+    "terminal": "Start",
+    "process": "Process",
+    "decision": "Decision?",
+    "end": "End"
   }
 }

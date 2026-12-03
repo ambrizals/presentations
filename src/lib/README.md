@@ -3,6 +3,7 @@
 | File | What it does |
 |---|---|
 | `deckSource.ts` | Reads deck structure (`parseDeck`) and applies edits as text patches (`applyOp`, `check`, `countGotoTo`, `sanitizeInline`) using `parse5` source locations. See [`../../docs/editing-pipeline.md`](../../docs/editing-pipeline.md). |
+| `flowchart.ts` | Flowchart helpers (pure): node snippets for the four shapes (terminal, process, decision, end state), the `[data-flow]` wrapper, and connector geometry (`edgeGeometry`, `edgeMarkup`). `deckSource.ts` uses it for the `flowAdd`/`flowConnect`/`flowDisconnect`/`flowSync` ops. |
 | `styleProps.ts` | Validators and allow-lists for styles, attributes and theme values; `DeckSourceError`. |
 | `errors.ts` | `errorText(e)`: turns Rust coded errors, `DeckSourceError`, `Error` or strings into translated text. |
 | `slideLayouts.ts` | `slideLayouts()`: ready-made slide layouts (text from i18n at call time). |

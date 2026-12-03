@@ -69,7 +69,13 @@
     "list": "Daftar",
     "media": "Media…",
     "mediaTip": "Gambar, video, atau audio dari komputer (bisa juga diseret ke jendela)",
-    "button": "Tombol"
+    "button": "Tombol",
+    "flow": "Diagram",
+    "flowTip": "Bentuk flowchart: mulai/selesai, proses, keputusan, atau status akhir",
+    "flowTerminal": "Mulai / selesai",
+    "flowProcess": "Proses",
+    "flowDecision": "Keputusan",
+    "flowEnd": "Status akhir"
   },
   "media": {
     "pickTitle": "Pilih gambar, video, atau audio",

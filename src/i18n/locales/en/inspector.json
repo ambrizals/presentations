@@ -153,5 +153,17 @@
   "number": {
     "decrease": "Decrease",
     "increase": "Increase"
+  },
+  "flow": {
+    "title": "Connections",
+    "none": "This shape is not connected to anything yet.",
+    "to": "Connect to",
+    "pick": "Choose a shape…",
+    "label": "Label",
+    "labelHint": "e.g. Yes / No",
+    "connect": "Connect",
+    "disconnect": "Remove connection to {to}",
+    "linkLabeled": "{to} ({label})",
+    "outline": "Outline"
   }
 }

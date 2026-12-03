@@ -22,6 +22,7 @@ Pure functions `applyOp(html, op) → { html, selection }` using source offsets 
 | `remove`, `move`, `duplicate`, `insert` | Structural edits inside a slide (duplicates drop `id` attributes to avoid collisions). |
 | `slide-add`, `slide-dup`, `slide-del`, `slide-move` | Slide-level edits (a deck always keeps at least one slide). |
 | `theme` | Change an existing `--variable` inside `:root`. |
+| `flowAdd`, `flowConnect`, `flowDisconnect`, `flowSync` | Flowchart edits, see [Flowcharts](#flowcharts). |
 
 Every value is validated on the **host side** (`validateStyle`, `validateAttr`, `validateThemeValue`): property allow-list, safe value patterns, no `url()`, `;`, braces or `expression`. Errors are `DeckSourceError` objects with a `code` (category) and `messageKey`/`params` (translated by `errorText`).
 
@@ -49,6 +50,25 @@ Every selectable element except the slide can be moved, resized and rotated dire
 | Reset position / size | removes `left/top/rotate/z-index/position` or `width/height/flex` |
 
 How it flows: `editor.js` (iframe) handles the pointer, applies the style live on the element and measures real positions (so layouts that re-centre a resized box are compensated), draws snap guides (slide edges/centre and other elements, ~6 screen px, Alt disables) and, on release, sends **one** `edit:style {slide, path, style, nudge?}`. The pure maths lives in `src-tauri/src/editor-geom.js` (`DeckGeom`, unit-tested). `useDeckEditor.ts` accepts the message only for the current selection, only for the geometry keys (`position left top width height rotate flex`), and runs the normal `style` op, so `styleProps.ts` validates every value (px/deg only, ±9999, `position` only `relative|static`, no `calc()`/`var()`). A gesture is one undo step (arrow-key nudges coalesce). If the host refuses (script-generated element, invalid value) it posts `edit:revert` and the iframe restores the style it had before the gesture. Esc cancels a drag in progress.
+
+## Flowcharts
+
+The insert dock's **Diagram** button adds flowchart shapes (start/end, process, decision, end state). A diagram is static markup, never script output (`src/lib/flowchart.ts`):
+
+```html
+<div data-flow style="position: relative; width: 1640px; height: 620px">
+  <svg data-flow-edges ...><g data-from="n1" data-to="n2" data-label="Yes" data-stroke="#1f2937"><path/><polygon/><text/></g></svg>
+  <div data-node="n1" data-shape="process" style="position: absolute; left: 40px; top: 40px; width: 240px; height: 100px; ...">Label</div>
+</div>
+```
+
+- Nodes are plain `div`s, so text editing, colours, resizing and the inspector work as for any element. Arrowheads are inline `polygon`s (the validators forbid `url()`, so no `marker`).
+- **Connectors are derived**: `applyOp` re-runs `flowSync` after any node `style` change of `left/top/width/height`, `remove`, `duplicate` or `move`. It recomputes every `<g>` from the node boxes, drops connectors whose node is gone and gives duplicated nodes a new `data-node` id. Connectors are created and removed with `flowConnect` / `flowDisconnect` (inspector "Connections"), which validate ids and the `#hex` colour.
+- **Exception to "never `absolute`"**: `editor.js` lets a node move/resize when its parent is `[data-flow]` (`isFlowNode`), because the container is the coordinate space. Values written are still only `left/top/width/height` px through `validateStyle`. Nodes cannot be rotated (connectors assume upright boxes).
+- **Arrows move live.** While a node is dragged, resized, nudged or changed from the inspector, `editor.js` recomputes the connectors in the preview with `DeckFlow.edge` (`src-tauri/src/flow-geom.js`); the source is rewritten by `flowSync` with `edgeGeometry` (`src/lib/flowchart.ts`). `tests/flow-geom.test.ts` asserts both produce identical output, so no preview reload is needed after a gesture.
+- **Draw an arrow by dragging.** A selected node shows four connection dots; dragging one onto another node of the same diagram posts `edit:connect {from, to}` (both addresses). The host reads the node ids from the **source** (`readFlow`), checks both nodes belong to the same `[data-flow]` and differ, then runs `flowConnect`. Dropping on empty space, on the same node, or pressing Esc creates nothing. Connecting is structural, so it reloads the preview once.
+- **No animations in edit mode.** `editor.js` injects `animation: none; transition: none` for the whole document, so elements show their final state and reloads never replay entrance animations. The viewer and presenter are unaffected.
+- The decision shape uses `clip-path`, so it has a fill colour but no outline.
 
 ## Preview modes
 

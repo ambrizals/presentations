@@ -153,5 +153,17 @@
   "number": {
     "decrease": "Kurangi",
     "increase": "Tambah"
+  },
+  "flow": {
+    "title": "Koneksi",
+    "none": "Bentuk ini belum terhubung ke apa pun.",
+    "to": "Hubungkan ke",
+    "pick": "Pilih bentuk…",
+    "label": "Label",
+    "labelHint": "mis. Ya / Tidak",
+    "connect": "Hubungkan",
+    "disconnect": "Hapus koneksi ke {to}",
+    "linkLabeled": "{to} ({label})",
+    "outline": "Garis tepi"
   }
 }

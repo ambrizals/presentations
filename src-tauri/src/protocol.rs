@@ -59,6 +59,7 @@ const THUMB_BRIDGE: &str = r#"<script>
 </script>"#;
 
 /// Skrip editor visual (hanya di mode edit; Viewer tidak pernah memuatnya).
+const EDITOR_GEOM: &str = include_str!("editor-geom.js");
 const EDITOR: &str = include_str!("editor.js");
 
 /// Cara dokumen disajikan: Viewer biasa, mode edit (Studio), atau thumbnail.
@@ -123,7 +124,7 @@ pub fn resolve(root: &Path, url_path: &str) -> Result<PathBuf, ResolveError> {
 pub fn inject_bridge(html: &str, mode: Mode) -> String {
     let script = match mode {
         Mode::Viewer => BRIDGE.to_string(),
-        Mode::Edit => format!("{BRIDGE}<script>\n{EDITOR}\n</script>"),
+        Mode::Edit => format!("{BRIDGE}<script>\n{EDITOR_GEOM}\n{EDITOR}\n</script>"),
         Mode::Thumb => THUMB_BRIDGE.to_string(),
     };
     let lower = html.to_ascii_lowercase();
@@ -380,8 +381,12 @@ mod tests {
         let doc = "<html><head></head><body></body></html>";
         assert!(!inject_bridge(doc, Mode::Viewer).contains("__deckEditor"));
         assert!(!inject_bridge(doc, Mode::Thumb).contains("__deckEditor"));
+        assert!(!inject_bridge(doc, Mode::Viewer).contains("DeckGeom"));
+        assert!(!inject_bridge(doc, Mode::Thumb).contains("DeckGeom"));
         let edit = inject_bridge(doc, Mode::Edit);
         assert!(edit.contains("__deckEditor") && edit.contains("deckState"));
+        let geom = edit.find("var DeckGeom").expect("geometry helper is injected in edit mode");
+        assert!(geom < edit.find("__deckEditor").unwrap(), "DeckGeom must be defined before editor.js runs");
     }
 
     #[test]

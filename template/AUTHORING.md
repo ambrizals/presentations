@@ -25,6 +25,7 @@ presentation-name/
 Users change a presentation by clicking elements (no code). That only works for elements that **exist in the HTML source**, so:
 - Write text directly in leaf elements (`h1`, `h2`, `p`, `li`, `button`); do not build it with JavaScript. Elements created by a script (for example a quiz result) still work, but cannot be edited visually.
 - One slide = `<section class="slide">` directly in `#stage`. Give an `id` to any slide that a `data-goto` points at.
+- The visual Studio lets people move, resize and rotate elements by hand. That is stored as inline `position: relative; left/top`, `width/height`, `rotate` and `z-index` on the element. **Preserve these inline declarations when you edit a deck**, and do not use an inline `transform` on elements that have `data-anim` (the animation uses `transform`; use `rotate` instead).
 - Style through CSS variables in `:root` (`--bg`, `--fg`, `--accent`, `--font`, ...) and classes; the Studio edits those variables through its theme picker. Use inline `style` only for small adjustments.
 - Media uses a `src` relative to `assets/` (`<img src="assets/photo.png">`, `<video src="assets/clip.mp4" controls>`).
 - Avoid needless nesting; one block of text = one element.

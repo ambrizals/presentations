@@ -66,6 +66,28 @@
       "fill": "Stretch"
     }
   },
+  "geo": {
+    "title": "Position & size",
+    "x": "Move X",
+    "y": "Move Y",
+    "width": "Width",
+    "height": "Height",
+    "rotate": "Rotate",
+    "resetPosition": "Reset position",
+    "resetPositionTip": "Remove offset, rotation and layer",
+    "resetSize": "Reset size",
+    "resetSizeTip": "Back to the original size",
+    "layer": "Layer",
+    "front": "Front",
+    "frontTip": "Bring to front",
+    "forward": "Forward",
+    "forwardTip": "Bring one step forward",
+    "backward": "Backward",
+    "backwardTip": "Send one step backward",
+    "back": "Back",
+    "backTip": "Send to back",
+    "hint": "Drag the element in the preview, or use the handles. Arrow keys nudge by 1 px (Shift: 10 px)."
+  },
   "playback": {
     "title": "Playback",
     "controls": "Controls",
@@ -100,9 +122,9 @@
   },
   "actions": {
     "up": "↑ Up",
-    "upTip": "Move up",
+    "upTip": "Move earlier in the document order",
     "down": "↓ Down",
-    "downTip": "Move down",
+    "downTip": "Move later in the document order",
     "duplicate": "Duplicate",
     "duplicateTip": "Duplicate (Cmd/Ctrl+D)",
     "remove": "Delete",

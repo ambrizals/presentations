@@ -49,7 +49,7 @@ App-wide data is in the Tauri store files `settings.json` (`recent_decks` = the 
 | Query | Used by | Injected |
 |---|---|---|
 | (none) | Viewer, "View" mode | Bridge only: persistent state (`window.deckState`), Esc → exit, slide-change reports, `deck:goto`. |
-| `?mode=edit` | Studio preview in "Edit" mode | Bridge + `editor.js` (element selection, direct text editing, live style updates). |
+| `?mode=edit` | Studio preview in "Edit" mode | Bridge + `editor-geom.js` + `editor.js` (element selection, direct text editing, move/resize/rotate with snapping, live style updates). |
 | `?mode=thumb` | Slide rail thumbnails | Inert variant: no messaging, animations/transitions off, media muted/stopped, pointer events off. |
 
 Presentations are untrusted content, so the iframe uses `sandbox="allow-scripts"` **without** `allow-same-origin` (an opaque origin): it cannot touch the app, storage or network of the host.

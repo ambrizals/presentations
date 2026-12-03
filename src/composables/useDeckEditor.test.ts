@@ -196,3 +196,118 @@ describe("structure and shortcuts", () => {
     expect(state.html).toBe(before);
   });
 });
+
+describe("free move / resize / rotate (edit:style)", () => {
+  const geo = { canMove: true, canResize: true, canRotate: true, left: 0, top: 0, w: 400, h: 100, rotate: 0, extraW: 0, extraH: 0, position: "static", z: null, zMin: 0, zMax: 0, flexParent: false, sized: false, moved: false };
+  const style = (ed: ReturnType<typeof setup>["ed"], s: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    ed.handleMessage({ type: "edit:style", slide: 0, path: [0], style: s, ...over });
+
+  it("writes one gesture to the source without reloading, as one edit", () => {
+    const { ed, select, state, said } = setup();
+    select({ geo });
+    style(ed, { position: "relative", left: "24px", top: "-8.5px" });
+    expect(state.html).toContain('<h1 style="position: relative; left: 24px; top: -8.5px">');
+    expect(state.edits).toHaveLength(1);
+    expect(state.edits[0].reload).toBe(false);
+    expect(said).toEqual([]);
+  });
+
+  it("coalesces arrow nudges only", () => {
+    const { ed, select, state } = setup();
+    select({ geo });
+    style(ed, { left: "1px" }, { nudge: true });
+    style(ed, { left: "2px" }, { nudge: true });
+    style(ed, { left: "50px" });
+    expect(state.edits[0].key).toBe(state.edits[1].key);
+    expect(state.edits[0].key).toBeTruthy();
+    expect(state.edits[2].key).toBeUndefined();
+  });
+
+  it("rejects forbidden properties/values, tells the iframe to revert, and leaves the file alone", () => {
+    const { ed, select, state, posted } = setup();
+    select({ geo });
+    const before = state.html;
+    style(ed, { position: "absolute", left: "1px" });
+    style(ed, { left: "calc(1px + 1px)" });
+    style(ed, { color: "red" });                 // not a geometry key
+    style(ed, { left: 5 as unknown as string }); // not a string
+    expect(state.html).toBe(before);
+    expect(posted.filter((m) => m.type === "edit:revert")).toHaveLength(4);
+  });
+
+  it("ignores messages for an element that is not the current selection or have bad addresses", () => {
+    const { ed, select, state, posted } = setup();
+    select({ geo });
+    const before = state.html;
+    style(ed, { left: "1px" }, { path: [1] });
+    style(ed, { left: "1px" }, { slide: 1 });
+    style(ed, { left: "1px" }, { path: "x" });
+    style(ed, { left: "1px" }, { slide: -1 });
+    ed.handleMessage({ type: "edit:style", slide: 0, path: [0] });
+    expect(state.html).toBe(before);
+    expect(posted).toEqual([]);
+    const none = setup();
+    style(none.ed, { left: "1px" });
+    expect(none.state.html).toBe(DOC);
+  });
+
+  it("reverts and says why for a script-generated element", () => {
+    const { ed, select, state, posted, said } = setup();
+    select({ geo, tag: "h3" }); // not in the source -> generated
+    style(ed, { left: "1px" });
+    expect(state.html).toBe(DOC);
+    expect(said.length).toBe(1);
+    expect(posted).toContainEqual({ type: "edit:revert", slide: 0, path: [0] });
+  });
+
+  it("sanitises the geometry reported by the iframe", () => {
+    const { ed, select } = setup();
+    select({ geo: { ...geo, w: "x", left: 1e12, rotate: 9999, position: { evil: 1 }, canMove: "yes" } });
+    expect(ed.selection.value?.geo).toMatchObject({ w: 0, left: 100000, rotate: 360, position: "static", canMove: false });
+    select({ geo: null });
+    expect(ed.selection.value?.geo).toBeNull();
+  });
+
+  it("setGeometry converts outer size to css size, adds position/flex only when needed", () => {
+    const { ed, select, state } = setup();
+    select({ geo: { ...geo, extraW: 40, extraH: 20, flexParent: true } });
+    ed.setGeometry({ left: 10, top: 20, width: 300, height: 120, rotate: 15 });
+    expect(state.html).toContain("position: relative; left: 10px; top: 20px; width: 260px; height: 100px; rotate: 15deg; flex: none");
+    ed.setGeometry({ rotate: 0 });
+    expect(state.html).not.toContain("rotate");
+  });
+
+  it("setGeometry does not add position for an already-relative element or size-only changes", () => {
+    const a = setup();
+    a.select({ geo: { ...geo, position: "relative" } });
+    a.ed.setGeometry({ left: 5 });
+    expect(a.state.html).not.toContain("position");
+    const b = setup();
+    b.select({ geo });
+    b.ed.setGeometry({ width: 200 });
+    expect(b.state.html).toContain('style="width: 200px"');
+  });
+
+  it("resets position and size independently", () => {
+    const { ed, select, state } = setup('<div id="stage"><section class="slide"><h1 style="color: red; position: relative; left: 3px; top: 4px; rotate: 5deg; z-index: 2; width: 9px; flex: none">Judul</h1></section></div>');
+    select({ geo });
+    ed.resetPosition();
+    expect(state.html).toContain('style="color: red; width: 9px; flex: none"');
+    ed.resetSize();
+    expect(state.html).toContain('style="color: red"');
+  });
+
+  it("layer: front/back/forward/backward use the reported z range", () => {
+    const { ed, select, state } = setup();
+    select({ geo: { ...geo, z: 2, zMin: -1, zMax: 5 } });
+    ed.setLayer("front");
+    expect(state.html).toContain("position: relative; z-index: 6");
+    ed.setLayer("back");
+    expect(state.html).toContain("z-index: -2");
+    select({ geo: { ...geo, position: "relative", z: 2, zMin: 0, zMax: 5 } });
+    ed.setLayer("forward");
+    expect(state.html).toContain("z-index: 3");
+    ed.setLayer("backward");
+    expect(state.html).toContain("z-index: 1");
+  });
+});

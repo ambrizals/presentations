@@ -25,14 +25,20 @@ export async function launch({ width = 1600, height = 950 } = {}) {
   let id = 0;
   const pending = new Map();
   const logs = [];
+  const targets = new Map(); // sessionId -> targetInfo: iframe preview lintas-origin berjalan sebagai target terpisah
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
+    if (d.method === "Target.attachedToTarget") targets.set(d.params.sessionId, d.params.targetInfo);
+    else if (d.method === "Target.detachedFromTarget") targets.delete(d.params.sessionId);
+    else if (d.method === "Target.targetInfoChanged") for (const [sid, t] of targets) if (t.targetId === d.params.targetInfo.targetId) targets.set(sid, d.params.targetInfo);
     if (d.id && pending.has(d.id)) { const { res, rej } = pending.get(d.id); pending.delete(d.id); d.error ? rej(new Error(JSON.stringify(d.error))) : res(d.result); }
     else if (d.method === "Runtime.consoleAPICalled") logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? JSON.stringify(a.preview ?? a)).join(" "));
     else if (d.method === "Runtime.exceptionThrown") logs.push("[exception] " + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text));
   };
-  const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
   await send("Page.enable"); await send("Runtime.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   ws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.method === "Page.javascriptDialogOpening") { logs.push("[dialog] " + d.params.message.slice(0, 120)); send("Page.handleJavaScriptDialog", { accept: true }); } });
   const api = {
     send, logs,
@@ -45,6 +51,24 @@ export async function launch({ width = 1600, height = 950 } = {}) {
         await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: n });
         await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: n });
       }
+    },
+    // Evaluasi di dalam iframe yang URL-nya memuat `urlPart` (mis. "mode=edit"). Iframe preview lintas-origin,
+    // jadi lewat konteks eksekusi CDP, bukan lewat contentWindow.
+    frameEval: async (urlPart, expression) => {
+      const hit = [...targets].filter(([, t]) => t.type === "iframe" && t.url.includes(urlPart)).pop();
+      if (!hit) throw new Error("iframe tidak ditemukan: " + urlPart + " | targets: " + [...targets.values()].map((t) => t.type + ":" + t.url).join(" ; "));
+      const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, hit[0]);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "eval error");
+      return r.result.value;
+    },
+    // Seret dengan tombol kiri lewat beberapa mouseMoved (agar pointermove perantara terkirim).
+    drag: async (x1, y1, x2, y2, { steps = 8, modifiers = 0, release = true } = {}) => {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x1, y: y1, modifiers });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: x1, y: y1, button: "left", buttons: 1, clickCount: 1, modifiers });
+      for (let i = 1; i <= steps; i++) {
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x1 + ((x2 - x1) * i) / steps, y: y1 + ((y2 - y1) * i) / steps, button: "left", buttons: 1, modifiers });
+      }
+      if (release) await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x2, y: y2, button: "left", buttons: 0, clickCount: 1, modifiers });
     },
     insertText: (text) => send("Input.insertText", { text }),
     key: async (key, opts = {}) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, ...opts }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, ...opts }); },

@@ -505,6 +505,10 @@ onBeforeUnmount(() => {
             @remove="editor.removeEl"
             @format="editor.format"
             @replace-media="replaceMedia"
+            @geometry="editor.setGeometry"
+            @reset-position="editor.resetPosition"
+            @reset-size="editor.resetSize"
+            @layer="editor.setLayer"
             @undo="editor.undo"
             @redo="editor.redo"
           />

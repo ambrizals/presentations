@@ -100,6 +100,28 @@ describe("style ops", () => {
     expect(bad({ width: "expression(1)" })).toBe("invalid");
   });
 
+  it("writes a whole move/resize/rotate gesture as one op, keeping order and other declarations", () => {
+    const r = applyOp(DOC, {
+      t: "style", ...ref(0, 0),
+      style: { position: "relative", left: "-24px", top: "16.5px", width: "640px", height: "120px", rotate: "-8deg", "z-index": "3", flex: "none" },
+    }).html;
+    expect(r).toContain("--delay: .2s");
+    expect(r).toMatch(/style="--delay: \.2s; position: relative; left: -24px; top: 16\.5px; width: 640px; height: 120px; rotate: -8deg; z-index: 3; flex: none/);
+    // a second gesture updates in place without duplicating declarations
+    const again = applyOp(r, { t: "style", ...ref(0, 0), style: { left: "-30px", top: "20px" } }).html;
+    expect(again.match(/left:/g)).toHaveLength(1);
+    expect(again).toContain("left: -30px; top: 20px");
+    // reset: null removes only what was asked
+    const cleared = applyOp(again, { t: "style", ...ref(0, 0), style: { left: null, top: null, rotate: null, "z-index": null, position: null } }).html;
+    expect(cleared).not.toMatch(/left:|top:|rotate:|z-index:|position:/);
+    expect(cleared).toContain("width: 640px");
+  });
+
+  it("is atomic: one bad property in a gesture leaves the file untouched", () => {
+    expect(code(() => applyOp(DOC, { t: "style", ...ref(0, 0), style: { left: "10px", top: "calc(1px)" } }))).toBe("invalid");
+    expect(code(() => applyOp(DOC, { t: "style", ...ref(0, 0), style: { left: "10px", position: "absolute" } }))).toBe("invalid");
+  });
+
   it("accepts gradients, font stacks and --delay", () => {
     expect(validateStyle("background", "linear-gradient(135deg, #fff, #000)")).toContain("linear-gradient");
     expect(validateStyle("font-family", '"Chalkboard SE", "Comic Sans MS", sans-serif')).toContain("Chalkboard");

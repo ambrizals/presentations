@@ -19,7 +19,7 @@ Layout: `ActivityBar` | side panel (`ChatPanel` or `SlideRail`) | `PreviewPane` 
 |---|---|
 | `PreviewPane.vue` | The deck iframe (`sandbox="allow-scripts"`), the Edit/View switch, reload with the current slide kept, and `goto/post/setHash` exposed to the parent. Forwards `edit:*` messages only in Edit mode. |
 | `InsertBar.vue` | Floating Dock-style bar at the bottom of the preview: icon-only buttons (tooltip + `aria-label`) to insert title, text, list, media and button. Rendered in `PreviewPane`'s `tools` slot inside the stage. |
-| `InspectorPanel.vue` | The Design tab: Element and Theme sections for the selected element, built from the controls below. Emits intent events; never edits the source itself. |
+| `InspectorPanel.vue` | The Design tab: Element and Theme sections for the selected element (including "Position & size": X/Y/W/H, rotation, layer, resets), built from the controls below. Emits intent events; never edits the source itself. |
 | `CodeEditor.vue` | CodeMirror 6 wrapper (HTML/JSON), lazy-loaded; external value changes do not re-emit. |
 | `HistoryDialog.vue` | Version history (snapshots) with restore. |
 

@@ -66,6 +66,28 @@
       "fill": "Regangkan"
     }
   },
+  "geo": {
+    "title": "Posisi & ukuran",
+    "x": "Geser X",
+    "y": "Geser Y",
+    "width": "Lebar",
+    "height": "Tinggi",
+    "rotate": "Rotasi",
+    "resetPosition": "Reset posisi",
+    "resetPositionTip": "Hapus pergeseran, rotasi, dan lapisan",
+    "resetSize": "Reset ukuran",
+    "resetSizeTip": "Kembali ke ukuran asli",
+    "layer": "Lapisan",
+    "front": "Depan",
+    "frontTip": "Bawa ke paling depan",
+    "forward": "Maju",
+    "forwardTip": "Maju satu lapis",
+    "backward": "Mundur",
+    "backwardTip": "Mundur satu lapis",
+    "back": "Belakang",
+    "backTip": "Kirim ke paling belakang",
+    "hint": "Seret elemen di pratinjau, atau pakai pegangan. Tombol panah menggeser 1 px (Shift: 10 px)."
+  },
   "playback": {
     "title": "Pemutaran",
     "controls": "Kontrol",
@@ -100,9 +122,9 @@
   },
   "actions": {
     "up": "↑ Naik",
-    "upTip": "Pindah ke atas",
+    "upTip": "Pindah ke urutan sebelumnya di dokumen",
     "down": "↓ Turun",
-    "downTip": "Pindah ke bawah",
+    "downTip": "Pindah ke urutan berikutnya di dokumen",
     "duplicate": "Duplikat",
     "duplicateTip": "Duplikat (Cmd/Ctrl+D)",
     "remove": "Hapus",

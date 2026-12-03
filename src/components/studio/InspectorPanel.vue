@@ -25,6 +25,10 @@ const emit = defineEmits<{
   remove: [];
   format: [cmd: "bold" | "italic" | "underline"];
   "replace-media": [];
+  geometry: [v: { left?: number; top?: number; width?: number; height?: number; rotate?: number }];
+  "reset-position": [];
+  "reset-size": [];
+  layer: [to: "front" | "forward" | "backward" | "back"];
   undo: [];
   redo: [];
 }>();
@@ -59,6 +63,14 @@ const hasType = computed(() => ["text", "button", "box"].includes(kind.value ?? 
 const hasBox = computed(() => ["button", "box"].includes(kind.value ?? ""));
 const isMedia = computed(() => ["video", "audio"].includes(kind.value ?? ""));
 const hasSize = computed(() => ["image", "video"].includes(kind.value ?? ""));
+
+const geo = computed(() => props.sel?.geo ?? null);
+const LAYERS = computed(() => [
+  { to: "front" as const, label: t("inspector.geo.front"), tip: t("inspector.geo.frontTip") },
+  { to: "forward" as const, label: t("inspector.geo.forward"), tip: t("inspector.geo.forwardTip") },
+  { to: "backward" as const, label: t("inspector.geo.backward"), tip: t("inspector.geo.backwardTip") },
+  { to: "back" as const, label: t("inspector.geo.back"), tip: t("inspector.geo.backTip") },
+]);
 
 const st = (prop: string, value: string | null, key?: string) => emit("style", { [prop]: value }, key);
 
@@ -203,7 +215,6 @@ const label = (n: string) => {
               <div class="row">
                 <label>{{ t("inspector.media.width") }}</label>
                 <div class="ctl">
-                  <NumberField :model-value="num(p.width)" :min="40" :max="1920" :step="20" unit="px" @update:model-value="(v) => st('width', `${v}px`)" />
                   <button @click="st('width', '100%')">{{ t("inspector.media.full") }}</button>
                   <button @click="st('width', 'auto')">{{ t("inspector.media.auto") }}</button>
                 </div>
@@ -242,6 +253,29 @@ const label = (n: string) => {
                   <button v-for="v in VALIGN" :key="v.v" :class="{ on: (p.justifyContent || 'center') === v.v }" @click="st('justify-content', v.v)">{{ v.label }}</button>
                 </div>
               </div>
+            </section>
+
+            <!-- Posisi, ukuran, rotasi, lapisan -->
+            <section v-if="kind !== 'slide' && geo && geo.canMove" class="grp">
+              <h4>{{ t("inspector.geo.title") }}</h4>
+              <div class="row"><label>{{ t("inspector.geo.x") }}</label><NumberField :model-value="geo.left" :min="-9999" :max="9999" :step="1" :decimals="1" unit="px" @update:model-value="(v) => emit('geometry', { left: v })" /></div>
+              <div class="row"><label>{{ t("inspector.geo.y") }}</label><NumberField :model-value="geo.top" :min="-9999" :max="9999" :step="1" :decimals="1" unit="px" @update:model-value="(v) => emit('geometry', { top: v })" /></div>
+              <template v-if="geo.canResize">
+                <div class="row"><label>{{ t("inspector.geo.width") }}</label><NumberField :model-value="geo.w" :min="8" :max="9999" :step="10" :decimals="1" unit="px" @update:model-value="(v) => emit('geometry', { width: v })" /></div>
+                <div class="row"><label>{{ t("inspector.geo.height") }}</label><NumberField :model-value="geo.h" :min="8" :max="9999" :step="10" :decimals="1" unit="px" @update:model-value="(v) => emit('geometry', { height: v })" /></div>
+              </template>
+              <div v-if="geo.canRotate" class="row"><label>{{ t("inspector.geo.rotate") }}</label><NumberField :model-value="geo.rotate" :min="-360" :max="360" :step="5" :decimals="1" unit="°" @update:model-value="(v) => emit('geometry', { rotate: v })" /></div>
+              <div class="row">
+                <label>{{ t("inspector.geo.layer") }}</label>
+                <div class="ctl">
+                  <button v-for="l in LAYERS" :key="l.to" :title="l.tip" @click="emit('layer', l.to)">{{ l.label }}</button>
+                </div>
+              </div>
+              <div class="actions">
+                <button :disabled="!geo.moved" :title="t('inspector.geo.resetPositionTip')" @click="emit('reset-position')">{{ t("inspector.geo.resetPosition") }}</button>
+                <button v-if="geo.canResize" :disabled="!geo.sized" :title="t('inspector.geo.resetSizeTip')" @click="emit('reset-size')">{{ t("inspector.geo.resetSize") }}</button>
+              </div>
+              <p class="hint">{{ t("inspector.geo.hint") }}</p>
             </section>
 
             <!-- Animasi + aksi -->
@@ -312,6 +346,7 @@ fieldset:disabled { opacity: .5; }
 .text { width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12.5px; }
 input[type="range"] { width: 100%; accent-color: var(--accent); }
 .actions { grid-template-columns: 1fr 1fr; }
+div.actions { display: grid; gap: 6px; margin-top: 4px; }
 .actions button { padding: 5px 8px; font-size: 12.5px; }
 .danger { color: #d93025; border-color: color-mix(in srgb, #d93025 55%, var(--border)); }
 </style>

@@ -11,7 +11,7 @@ Read `docs/architecture.md` for the diagram. Essentials:
 
 - **Webview (Vue)**: `src/views/*` (Home, Studio, Viewer) → components (`src/components/studio/*`) → composables (`src/composables/*`) → pure helpers (`src/lib/*`). Routing is hash-based.
 - **Rust**: `src-tauri/src/lib.rs` registers commands; logic is in `deck.rs`, `ai.rs`, `protocol.rs`, `recent.rs`, `library.rs`, `state.rs`, `watcher.rs`; errors are `AppError` codes (`error.rs`).
-- **Preview iframe**: loads `slide://localhost/<deck-id>/index.html` (Windows: `http://slide.localhost/...`) with `sandbox="allow-scripts"`. Rust injects a bridge script after `<head>`; `?mode=edit` also injects `editor.js`; `?mode=thumb` injects an inert variant.
+- **Preview iframe**: loads `slide://localhost/<deck-id>/index.html` (Windows: `http://slide.localhost/...`) with `sandbox="allow-scripts"`. Rust injects a bridge script after `<head>`; `?mode=edit` also injects `editor-geom.js` + `editor.js`; `?mode=thumb` injects an inert variant.
 
 ## Source of truth
 
@@ -25,7 +25,7 @@ Read `docs/architecture.md` for the diagram. Essentials:
 | Presenter + persisted deck state | `ViewerView.vue`, `usePresentationBridge.ts`, `state.rs`, `protocol.rs` (BRIDGE) |
 | Studio shell, layout, shortcuts | `StudioView.vue`, `ActivityBar.vue` |
 | Buffer, autosave (per deck) / manual save + draft, undo | `useDeck.ts`, `useAutosave.ts` |
-| Visual editor | `useDeckEditor.ts`, `deckSource.ts`, `styleProps.ts`, `InspectorPanel.vue`, `src-tauri/src/editor.js` |
+| Visual editor | `useDeckEditor.ts`, `deckSource.ts`, `styleProps.ts`, `InspectorPanel.vue`, `src-tauri/src/editor.js` + `editor-geom.js` (pure geometry, `tests/editor-geom.test.ts`) |
 | Slide rail + thumbnails | `SlideRail.vue`, `SlideThumb.vue`, `thumbQueue.ts`, `protocol.rs` (thumb mode) |
 | AI chat, threads, compaction | `ChatPanel.vue`, `useAiChat.ts`, `useThreads.ts`, `context.ts`, `ai.rs`, `deck.rs` (threads) |
 | Settings modal, language | `SettingsModal.vue`, `GeneralPanel.vue`, `AiConfigPanel.vue`, `src/i18n/*`, `lib.rs` (`app_*_language`) |

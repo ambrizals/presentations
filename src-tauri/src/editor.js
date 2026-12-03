@@ -55,6 +55,56 @@
     return canEditText(el) ? 'text' : 'box';
   }
 
+  // ---- geometri (mulai/ukuran/rotasi dalam px stage 1920x1080)
+  var G = DeckGeom;
+  function stageEl() { return document.getElementById('stage'); }
+  function scaleOf() {
+    var st = stageEl();
+    if (!st || !st.offsetWidth) return 1;
+    var k = st.getBoundingClientRect().width / st.offsetWidth;
+    return k > 0 ? k : 1;
+  }
+  function rotOf(el) { var r = getComputedStyle(el).rotate; return r && r !== 'none' ? G.px(r, 0) : 0; }
+  function isFlexParent(el) { var p = el.parentElement; return !!p && /flex/.test(getComputedStyle(p).display); }
+  var REPLACED = /^(IMG|VIDEO|AUDIO|SVG|CANVAS|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/;
+  function geoLimits(el) {
+    var cs = getComputedStyle(el);
+    var isSlide = el.classList.contains('slide');
+    var moveOk = !isSlide && (cs.position === 'static' || cs.position === 'relative');
+    var inline = cs.display === 'inline' && !REPLACED.test(el.tagName.toUpperCase());
+    return { move: moveOk, resize: moveOk && !inline, rotate: moveOk && !inline };
+  }
+  function sizeOf(el) {
+    var w = el.offsetWidth, h = el.offsetHeight;
+    if (!w && !h) { var r = el.getBoundingClientRect(), k = scaleOf(); w = r.width / k; h = r.height / k; }
+    return { w: w, h: h };
+  }
+  function zRange(el) {
+    var s = el.closest('.slide'), lo = 0, hi = 0;
+    if (s) {
+      var all = s.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) {
+        var z = parseInt(getComputedStyle(all[i]).zIndex, 10);
+        if (isFinite(z)) { if (z < lo) lo = z; if (z > hi) hi = z; }
+      }
+    }
+    return { lo: lo, hi: hi };
+  }
+  function geoOf(el) {
+    var cs = getComputedStyle(el), lim = geoLimits(el), sz = sizeOf(el), z = zRange(el);
+    var zi = parseInt(cs.zIndex, 10);
+    return {
+      canMove: lim.move, canResize: lim.resize, canRotate: lim.rotate,
+      left: cs.position === 'relative' ? Math.round(G.px(cs.left, 0) * 100) / 100 : 0,
+      top: cs.position === 'relative' ? Math.round(G.px(cs.top, 0) * 100) / 100 : 0,
+      w: Math.round(sz.w * 100) / 100, h: Math.round(sz.h * 100) / 100, rotate: rotOf(el),
+      extraW: cs.boxSizing === 'border-box' ? 0 : G.px(cs.paddingLeft) + G.px(cs.paddingRight) + G.px(cs.borderLeftWidth) + G.px(cs.borderRightWidth),
+      extraH: cs.boxSizing === 'border-box' ? 0 : G.px(cs.paddingTop) + G.px(cs.paddingBottom) + G.px(cs.borderTopWidth) + G.px(cs.borderBottomWidth),
+      position: cs.position, z: isFinite(zi) ? zi : null, zMin: z.lo, zMax: z.hi, flexParent: isFlexParent(el),
+      sized: !!(el.style.width || el.style.height), moved: !!(el.style.left || el.style.top || el.style.rotate || el.style.zIndex || el.style.position)
+    };
+  }
+
   function describe(el) {
     var a = addressOf(el);
     var cs = getComputedStyle(el);
@@ -69,6 +119,7 @@
         borderRadius: cs.borderRadius, padding: cs.padding, opacity: cs.opacity, objectFit: cs.objectFit,
         justifyContent: cs.justifyContent
       },
+      geo: geoOf(el),
       attrs: {
         src: el.getAttribute('src'), alt: el.getAttribute('alt'), anim: el.getAttribute('data-anim'),
         delay: el.style.getPropertyValue('--delay') || '', controls: el.hasAttribute('controls'),
@@ -95,8 +146,50 @@
     box.style.width = r.width + 'px';
     box.style.height = r.height + 'px';
   }
+  var HANDLE_CSS = 'position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;box-sizing:border-box;background:#fff;border:1.5px solid ' + ACCENT + ';border-radius:2px;pointer-events:auto;';
+  var HPOS = { nw: [0, 0], n: [50, 0], ne: [100, 0], w: [0, 50], e: [100, 50], sw: [0, 100], s: [50, 100], se: [100, 100] };
+  var HCURSOR = { nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' };
+  function buildHandles() {
+    G.HANDLES.forEach(function (h) {
+      var d = document.createElement('div');
+      d.setAttribute('data-deck-handle', h);
+      d.style.cssText = HANDLE_CSS + 'left:' + HPOS[h][0] + '%;top:' + HPOS[h][1] + '%;cursor:' + HCURSOR[h] + '-resize!important';
+      selBox.appendChild(d);
+    });
+    var stem = document.createElement('div');
+    stem.setAttribute('data-deck-handle', 'stem');
+    stem.style.cssText = 'position:absolute;left:50%;top:-22px;width:1.5px;height:22px;margin-left:-.75px;background:' + ACCENT + ';pointer-events:none';
+    selBox.appendChild(stem);
+    var r = document.createElement('div');
+    r.setAttribute('data-deck-handle', 'rotate');
+    r.style.cssText = HANDLE_CSS + 'left:50%;top:-22px;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;cursor:grab!important';
+    selBox.appendChild(r);
+  }
+  // Kotak seleksi mengikuti rotasi elemen: pusat dari getBoundingClientRect, ukuran dari offsetWidth x skala.
+  function placeSel(el) {
+    var rot = el && el.isConnected ? rotOf(el) : 0;
+    if (!rot) { place(selBox, el); } else {
+      if (!el.getClientRects().length) { selBox.style.display = 'none'; }
+      else {
+        var r = el.getBoundingClientRect(), sz = sizeOf(el), k = scaleOf();
+        selBox.style.display = 'block';
+        selBox.style.width = sz.w * k + 'px';
+        selBox.style.height = sz.h * k + 'px';
+        selBox.style.left = r.left + r.width / 2 - (sz.w * k) / 2 + 'px';
+        selBox.style.top = r.top + r.height / 2 - (sz.h * k) / 2 + 'px';
+      }
+    }
+    selBox.style.transform = rot ? 'rotate(' + rot + 'deg)' : '';
+    var lim = el && el.isConnected ? geoLimits(el) : { resize: false, rotate: false };
+    var show = !gesture || gesture.mode !== 'move';
+    for (var i = 0; i < selBox.children.length; i++) {
+      var c = selBox.children[i], h = c.getAttribute('data-deck-handle');
+      var on = show && (h === 'rotate' || h === 'stem' ? lim.rotate : lim.resize);
+      c.style.display = on ? '' : 'none';
+    }
+  }
   function loop() {
-    place(selBox, sel);
+    placeSel(sel);
     place(hoverBox, hoverEl && hoverEl !== sel ? hoverEl : null);
     requestAnimationFrame(loop);
   }
@@ -178,18 +271,179 @@
   function stop(e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
   function insideEditing(e) { return editing && editing.contains(e.target); }
 
+
+  // ---- gestur geser / ubah ukuran / putar. Didaftarkan SEBELUM blok stop() di bawah (urutan listener capture).
+  var gesture = null;
+  var snapshot = null;       // {slide, path, style} terakhir, untuk edit:revert bila host menolak
+  var suppressClick = 0;
+  var DRAG_PX = 4;
+  var guideEls = [];
+
+  function stageRect(el) {
+    var st = stageEl().getBoundingClientRect(), k = scaleOf(), r = el.getBoundingClientRect();
+    return { x: (r.left - st.left) / k, y: (r.top - st.top) / k, w: r.width / k, h: r.height / k };
+  }
+  function snapTargets(el) {
+    var out = [], s = el.closest('.slide');
+    if (!s) return out;
+    out.push(stageRect(s));
+    var all = s.querySelectorAll('*'), n = 0;
+    for (var i = 0; i < all.length && n < 80; i++) {
+      var o = all[i];
+      if (o === el || el.contains(o) || o.contains(el) || o.hasAttribute('data-deck-editor') || !o.getClientRects().length) continue;
+      var r = stageRect(o);
+      if (r.w < 4 || r.h < 4) continue;
+      out.push(r);
+      n++;
+    }
+    return out;
+  }
+  function guideAt(i, vertical, pos) {
+    var g = guideEls[i];
+    if (!g) {
+      g = document.createElement('div');
+      g.setAttribute('data-deck-editor', '');
+      g.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;background:#ff4d8d;display:none';
+      document.documentElement.appendChild(g);
+      guideEls[i] = g;
+    }
+    var st = stageEl().getBoundingClientRect(), k = scaleOf();
+    g.style.display = 'block';
+    if (vertical) { g.style.left = st.left + pos * k + 'px'; g.style.top = st.top + 'px'; g.style.width = '1px'; g.style.height = st.height + 'px'; }
+    else { g.style.top = st.top + pos * k + 'px'; g.style.left = st.left + 'px'; g.style.height = '1px'; g.style.width = st.width + 'px'; }
+  }
+  function showGuides(gd) {
+    var i = 0;
+    if (gd) { gd.x.forEach(function (v) { guideAt(i++, true, v); }); gd.y.forEach(function (v) { guideAt(i++, false, v); }); }
+    for (; i < guideEls.length; i++) guideEls[i].style.display = 'none';
+  }
+
+  function beginGesture(e, el, mode, handle) {
+    var cs = getComputedStyle(el), sz = sizeOf(el), k = scaleOf();
+    var rect = el.getBoundingClientRect();
+    gesture = {
+      el: el, mode: mode, handle: handle, id: e.pointerId, x0: e.clientX, y0: e.clientY, started: false, k: k,
+      before: el.getAttribute('style'), pos: cs.position,
+      left: cs.position === 'relative' ? G.px(cs.left, 0) : 0, top: cs.position === 'relative' ? G.px(cs.top, 0) : 0,
+      w: sz.w, h: sz.h, rot: rotOf(el), cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2,
+      borderBox: cs.boxSizing === 'border-box', flex: isFlexParent(el),
+      extra: {
+        w: G.px(cs.paddingLeft) + G.px(cs.paddingRight) + G.px(cs.borderLeftWidth) + G.px(cs.borderRightWidth),
+        h: G.px(cs.paddingTop) + G.px(cs.paddingBottom) + G.px(cs.borderTopWidth) + G.px(cs.borderBottomWidth)
+      },
+      box: stageRect(el), targets: null, kind: kindOf(el), result: null, fs: G.px(cs.fontSize, 16)
+    };
+  }
+  function setLive(el, style) {
+    for (var k in style) { if (style[k] === null) el.style.removeProperty(k); else el.style.setProperty(k, style[k]); }
+  }
+  function updateGesture(e) {
+    var g = gesture;
+    if (!g) return;
+    var dxs = e.clientX - g.x0, dys = e.clientY - g.y0;
+    if (!g.started) {
+      if (Math.hypot(dxs, dys) < (g.mode === 'move' ? DRAG_PX : 2)) return;
+      g.started = true;
+      if (g.mode === 'move') g.targets = snapTargets(g.el);
+    }
+    var out = {}, d = { dx: dxs / g.k, dy: dys / g.k };
+    if (g.mode === 'move') {
+      var dx = d.dx, dy = d.dy, gd = null;
+      if (!e.altKey && g.targets) {
+        var sn = G.snap({ x: g.box.x + dx, y: g.box.y + dy, w: g.box.w, h: g.box.h }, g.targets, 6 / g.k);
+        dx += sn.dx; dy += sn.dy; gd = sn.guides;
+      }
+      showGuides(gd);
+      out = { left: G.round(g.left + dx) + 'px', top: G.round(g.top + dy) + 'px' };
+    } else if (g.mode === 'resize') {
+      var imgLike = g.kind === 'image' || g.kind === 'video';
+      // Teks: pegangan sudut menskalakan ukuran huruf agar teks mengisi kotak seleksi (seperti editor kanvas);
+      // pegangan sisi hanya mengubah lebar sehingga teks mengalir ulang.
+      var scaleText = g.kind === 'text' && g.handle.length === 2;
+      var lock = scaleText ? true : imgLike ? !e.shiftKey : e.shiftKey;
+      var r = G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
+      var css = G.cssSize({ w: r.w, h: r.h }, g.borderBox, g.extra);
+      if (/[ew]/.test(g.handle) || (lock && /[ns]/.test(g.handle))) out.width = css.width + 'px';
+      if (/[ns]/.test(g.handle) || (lock && /[ew]/.test(g.handle))) out.height = css.height + 'px';
+      if (g.handle.length === 2) { out.width = css.width + 'px'; out.height = css.height + 'px'; }
+      if (scaleText) {
+        var fs = Math.max(8, Math.min(400, g.fs * (r.w / g.w)));
+        out['font-size'] = G.round(fs, 1) + 'px';
+        out.height = null; // tinggi mengikuti teks
+      }
+      out.left = G.round(g.left) + 'px';
+      out.top = G.round(g.top) + 'px';
+      if (g.flex) out.flex = 'none';
+    } else {
+      var ang = G.rotation(g.cx, g.cy, e.clientX, e.clientY, e.shiftKey ? 15 : 0);
+      out.rotate = Math.abs(ang) < 0.05 ? null : ang + 'deg';
+    }
+    if (g.pos === 'static' && g.mode === 'rotate' && out.rotate !== null) out.position = 'relative';
+    g.result = out;
+    if (g.pos === 'static' && g.mode !== 'rotate') out.position = 'relative';
+    setLive(g.el, out);
+    if (g.mode === 'resize') {
+      // The layout may re-centre a resized box (flex/grid, margins). Measure where the box really is and
+      // move left/top so the opposite corner/edge stays put on screen.
+      var nr = G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
+      var want = G.anchor(g.handle, nr.w, nr.h, g.rot);
+      var was = G.anchor(g.handle, g.w, g.h, g.rot);
+      var rect = g.el.getBoundingClientRect();
+      var cxNow = rect.left + rect.width / 2, cyNow = rect.top + rect.height / 2;
+      var tx = g.cx + (was.x - want.x) * g.k, ty = g.cy + (was.y - want.y) * g.k;
+      out.left = G.round(g.left + (tx - cxNow) / g.k) + 'px';
+      out.top = G.round(g.top + (ty - cyNow) / g.k) + 'px';
+      setLive(g.el, { left: out.left, top: out.top });
+    }
+  }
+  function restoreStyle(el, text) {
+    if (text === null || text === undefined) el.removeAttribute('style'); else el.setAttribute('style', text);
+  }
+  function endGesture(commit) {
+    var g = gesture;
+    if (!g) return;
+    gesture = null;
+    showGuides(null);
+    if (!g.started) return;
+    suppressClick = Date.now() + 150;
+    if (!commit || !g.result) { restoreStyle(g.el, g.before); return; }
+    var a = addressOf(g.el);
+    if (!a) return;
+    snapshot = { slide: a.slide, path: a.path, style: g.before };
+    post({ type: 'edit:style', slide: a.slide, path: a.path, style: JSON.parse(JSON.stringify(g.result)) });
+    refresh();
+  }
+
+  window.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || editing || gesture) return;
+    var h = e.target instanceof Element ? e.target.getAttribute('data-deck-handle') : null;
+    if (h && sel) { beginGesture(e, sel, h === 'rotate' ? 'rotate' : 'resize', h); return; }
+    var t = pick(e);
+    if (!t || t.classList.contains('slide')) return;
+    var target = sel && (t === sel || sel.contains(t)) ? sel : t;
+    if (!geoLimits(target).move) return;
+    if (target !== sel) select(target);
+    beginGesture(e, target, 'move', null);
+  }, true);
+  window.addEventListener('pointermove', function (e) { if (gesture && e.pointerId === gesture.id) updateGesture(e); }, true);
+  window.addEventListener('pointerup', function (e) { if (gesture && e.pointerId === gesture.id) { updateGesture(e); endGesture(true); } }, true);
+  window.addEventListener('pointercancel', function () { endGesture(false); }, true);
+  window.addEventListener('blur', function () { endGesture(false); });
+
   ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'contextmenu', 'dragstart'].forEach(function (type) {
     window.addEventListener(type, function (e) { if (!insideEditing(e)) stop(e); }, true);
   });
   window.addEventListener('click', function (e) {
     if (insideEditing(e)) return;
     stop(e);
+    if (suppressClick && Date.now() < suppressClick) { suppressClick = 0; return; }
     var t = pick(e);
     if (t) select(t); else if (editing) endEdit(true);
   }, true);
   window.addEventListener('dblclick', function (e) {
     if (insideEditing(e)) return;
     stop(e);
+    suppressClick = 0;
     var t = pick(e);
     if (t) startEdit(t);
   }, true);
@@ -214,12 +468,30 @@
       e.stopImmediatePropagation(); // jangan biarkan panah/spasi memindah slide saat mengetik
       return;
     }
+    if (gesture && k === 'escape') { stop(e); endGesture(false); return; }
+    if (sel && /^arrow(left|right|up|down)$/.test(k) && !mod && !e.altKey && geoLimits(sel).move) { stop(e); nudge(k, e.shiftKey ? 10 : 1); return; }
     if (mod && k === 'z') { stop(e); post({ type: 'edit:key', key: e.shiftKey ? 'redo' : 'undo' }); return; }
     if (mod && k === 'd') { stop(e); post({ type: 'edit:key', key: 'duplicate' }); return; }
     if (sel && (k === 'delete' || k === 'backspace') && !sel.classList.contains('slide')) { stop(e); post({ type: 'edit:key', key: 'delete' }); return; }
     if (sel && k === 'enter' && canEditText(sel)) { stop(e); startEdit(sel); return; }
     if (sel && k === 'escape') clearSel();
   }, true);
+
+  // Panah: geser 1 px (Shift 10 px). Tiap penekanan = satu pesan; host menggabungkan undo lewat kunci yang sama.
+  function nudge(k, step) {
+    var cs = getComputedStyle(sel), a = addressOf(sel);
+    if (!a) return;
+    var left = cs.position === 'relative' ? G.px(cs.left, 0) : 0, top = cs.position === 'relative' ? G.px(cs.top, 0) : 0;
+    if (k === 'arrowleft') left -= step; else if (k === 'arrowright') left += step;
+    else if (k === 'arrowup') top -= step; else top += step;
+    var out = {};
+    if (cs.position === 'static') out.position = 'relative';
+    if (k === 'arrowleft' || k === 'arrowright') out.left = G.round(left) + 'px'; else out.top = G.round(top) + 'px';
+    snapshot = { slide: a.slide, path: a.path, style: sel.getAttribute('style') };
+    setLive(sel, out);
+    post({ type: 'edit:style', slide: a.slide, path: a.path, style: out, nudge: true });
+    refresh();
+  }
 
   // ---- perintah dari host
   window.addEventListener('message', function (e) {
@@ -233,6 +505,13 @@
       if (m.style) for (k in m.style) { if (m.style[k] === null) el.style.removeProperty(k); else el.style.setProperty(k, m.style[k]); }
       if (m.attrs) for (k in m.attrs) { if (m.attrs[k] === null) el.removeAttribute(k); else el.setAttribute(k, m.attrs[k]); }
       if (el === sel) refresh();
+    } else if (m.type === 'edit:revert') {
+      // Host menolak perubahan geometri (mis. elemen buatan skrip): kembalikan gaya sebelum gestur.
+      if (snapshot && snapshot.slide === m.slide && JSON.stringify(snapshot.path) === JSON.stringify(m.path)) {
+        el = byAddress(m);
+        if (el) { restoreStyle(el, snapshot.style); if (el === sel) refresh(); }
+        snapshot = null;
+      }
     } else if (m.type === 'edit:theme') {
       document.documentElement.style.setProperty(String(m.name), String(m.value));
       refresh();
@@ -259,6 +538,7 @@
       '[contenteditable="true"],[contenteditable="true"] *{cursor:text!important;-webkit-user-select:text!important;user-select:text!important;outline:none!important}';
     document.documentElement.appendChild(st);
     selBox = mkBox('border:2px solid ' + ACCENT + ';border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.35)');
+    buildHandles();
     hoverBox = mkBox('border:1px dashed ' + ACCENT + ';border-radius:3px;opacity:.85');
     requestAnimationFrame(loop);
     post({ type: 'edit:ready' });

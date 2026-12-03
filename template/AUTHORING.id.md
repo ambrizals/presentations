@@ -23,6 +23,7 @@ nama-presentasi/
 Pengguna mengubah presentasi dengan klik elemen (tanpa kode). Itu hanya bekerja untuk elemen yang **ada di HTML sumber**, jadi:
 - Tulis teks langsung di elemen daun (`h1`, `h2`, `p`, `li`, `button`), jangan membangunnya lewat JavaScript. Elemen yang dibuat skrip (mis. hasil kuis) tetap jalan, tetapi tidak bisa diedit visual.
 - Satu slide = `<section class="slide">` langsung di `#stage`. Beri `id` pada slide yang dituju `data-goto`.
+- Studio visual memungkinkan orang menggeser, mengubah ukuran, dan memutar elemen dengan tangan. Hasilnya tersimpan sebagai `style` inline `position: relative; left/top`, `width/height`, `rotate`, dan `z-index` pada elemen. **Pertahankan deklarasi inline ini saat mengedit deck**, dan jangan memakai `transform` inline pada elemen ber-`data-anim` (animasi memakai `transform`; pakai `rotate`).
 - Atur tampilan lewat CSS variable di `:root` (`--bg`, `--fg`, `--accent`, `--font`, ...) dan kelas; Studio mengubah variabel itu lewat pemilih tema. Pakai atribut `style` inline hanya untuk penyesuaian kecil.
 - Media memakai `src` relatif ke `assets/` (`<img src="assets/foto.png">`, `<video src="assets/klip.mp4" controls>`).
 - Hindari markup bertingkat yang tidak perlu; satu blok teks = satu elemen.

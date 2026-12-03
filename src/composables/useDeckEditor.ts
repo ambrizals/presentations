@@ -6,6 +6,16 @@ import { errorText } from "../lib/errors";
 
 export type Kind = "text" | "image" | "video" | "audio" | "box" | "button" | "slide";
 
+/** Geometri elemen terpilih, dalam px stage (1920x1080). Dari iframe: hanya untuk tampilan/hitungan, dicuci di sini. */
+export interface Geo {
+  canMove: boolean; canResize: boolean; canRotate: boolean;
+  left: number; top: number; w: number; h: number; rotate: number;
+  /** Selisih padding+border yang ditambahkan `width/height` (0 pada border-box). */
+  extraW: number; extraH: number;
+  position: string; z: number | null; zMin: number; zMax: number;
+  flexParent: boolean; sized: boolean; moved: boolean;
+}
+
 export interface SelInfo {
   slide: number;
   path: number[];
@@ -14,6 +24,7 @@ export interface SelInfo {
   editable: boolean;
   text: string;
   p: Record<string, string>;
+  geo: Geo | null;
   attrs: {
     src: string | null; alt: string | null; anim: string | null; delay: string; controls: boolean;
     loop: boolean; muted: boolean; autoplay: boolean; goto: string | null;
@@ -52,6 +63,23 @@ function strMap(v: unknown): Record<string, string> {
   }
   return out;
 }
+
+const num = (v: unknown, lim = 100000): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
+const flag = (v: unknown) => v === true;
+function cleanGeo(v: unknown): Geo | null {
+  if (!v || typeof v !== "object") return null;
+  const g = v as Record<string, unknown>;
+  return {
+    canMove: flag(g.canMove), canResize: flag(g.canResize), canRotate: flag(g.canRotate),
+    left: num(g.left), top: num(g.top), w: num(g.w), h: num(g.h), rotate: num(g.rotate, 360),
+    extraW: num(g.extraW), extraH: num(g.extraH), position: str(g.position, 20) ?? "static",
+    z: typeof g.z === "number" && Number.isFinite(g.z) ? num(g.z, 9999) : null, zMin: num(g.zMin, 9999), zMax: num(g.zMax, 9999),
+    flexParent: flag(g.flexParent), sized: flag(g.sized), moved: flag(g.moved),
+  };
+}
+
+/** Properti yang boleh dikirim gestur dari iframe (selebihnya ditolak sebelum menyentuh validator). */
+const GEO_KEYS = new Set(["position", "left", "top", "width", "height", "rotate", "flex", "font-size"]);
 
 /** `postMessage` memakai structured clone yang menolak Proxy reaktif Vue, jadi kirim salinan polos. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -107,13 +135,29 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
         }
         selection.value = {
           slide: m.slide as number, path: m.path as number[], tag, kind: m.kind as Kind,
-          editable: m.editable === true, text, p: strMap(m.p), generated,
+          editable: m.editable === true, text, p: strMap(m.p), geo: cleanGeo(m.geo), generated,
           attrs: {
             src: str(a.src, 300), alt: str(a.alt, 300), anim: str(a.anim, 30), delay: str(a.delay, 20) ?? "",
             controls: a.controls === true, loop: a.loop === true, muted: a.muted === true,
             autoplay: a.autoplay === true, goto: str(a.goto, 80),
           },
         };
+        return;
+      }
+      case "edit:style": {
+        // Gestur geser/ubah ukuran/putar/panah dari iframe. Elemen sudah berubah di iframe; di sini divalidasi
+        // dan ditulis ke sumber. Bila ditolak, iframe disuruh mengembalikan tampilannya.
+        const raw = m.style;
+        const revert = () => post({ type: "edit:revert", slide: m.slide, path: m.path });
+        const s = selection.value;
+        if (!isAddr(m) || !s || s.slide !== m.slide || s.path.join(".") !== (m.path as number[]).join(".") || !raw || typeof raw !== "object") return;
+        const style: Record<string, string | null> = {};
+        for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+          if (!GEO_KEYS.has(k) || (v !== null && typeof v !== "string")) return revert();
+          style[k] = v as string | null;
+        }
+        if (!Object.keys(style).length) return;
+        if (!usable() || !runOp({ t: "style", slide: s.slide, path: s.path, style }, false, m.nudge === true ? `geo:${s.slide}:${s.path.join(".")}` : undefined)) revert();
         return;
       }
       case "edit:editing":
@@ -172,6 +216,43 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     post({ type: "edit:format", cmd });
   }
 
+  const px = (n: number) => `${Math.round(n * 100) / 100}px`;
+
+  /** Isi kolom X/Y/W/H/Rotasi di Inspector. Lebar/tinggi = ukuran luar; padding/border dikurangi di sini. */
+  function setGeometry(v: { left?: number; top?: number; width?: number; height?: number; rotate?: number }) {
+    const s = usable();
+    if (!s || !s.geo) return;
+    const g = s.geo;
+    const style: Record<string, string | null> = {};
+    const rotates = v.rotate !== undefined && Math.abs(v.rotate) >= 0.05;
+    if (g.position === "static" && (v.left !== undefined || v.top !== undefined || rotates)) style.position = "relative";
+    if (v.left !== undefined) style.left = px(v.left);
+    if (v.top !== undefined) style.top = px(v.top);
+    if (v.width !== undefined) style.width = px(Math.max(0, v.width - g.extraW));
+    if (v.height !== undefined) style.height = px(Math.max(0, v.height - g.extraH));
+    if (v.rotate !== undefined) style.rotate = Math.abs(v.rotate) < 0.05 ? null : `${Math.round(v.rotate * 10) / 10}deg`;
+    if ((style.width !== undefined || style.height !== undefined) && g.flexParent) style.flex = "none";
+    if (Object.keys(style).length) setStyle(style);
+  }
+  function resetPosition() {
+    setStyle({ left: null, top: null, rotate: null, "z-index": null, position: null }, "reset-position");
+  }
+  function resetSize() {
+    setStyle({ width: null, height: null, flex: null }, "reset-size");
+  }
+  /** Lapisan lewat z-index; elemen `static` diberi `position: relative` agar z-index berlaku. */
+  function setLayer(to: "front" | "forward" | "backward" | "back") {
+    const s = usable();
+    if (!s || !s.geo) return;
+    const g = s.geo;
+    const z = g.z ?? 0;
+    const next = to === "front" ? g.zMax + 1 : to === "back" ? g.zMin - 1 : to === "forward" ? z + 1 : z - 1;
+    const style: Record<string, string | null> = {};
+    if (g.position === "static") style.position = "relative";
+    style["z-index"] = String(Math.max(-9999, Math.min(9999, next)));
+    setStyle(style, "layer");
+  }
+
   function moveEl(delta: -1 | 1) {
     const s = usable();
     if (s && s.path.length) runOp({ t: "move", slide: s.slide, path: s.path, delta });
@@ -205,5 +286,5 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     post({ type: "edit:blur" });
   }
 
-  return { selection, editing, handleMessage, runOp, setStyle, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, undo, redo, clear };
+  return { selection, editing, handleMessage, runOp, setStyle, setGeometry, resetPosition, resetSize, setLayer, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, undo, redo, clear };
 }

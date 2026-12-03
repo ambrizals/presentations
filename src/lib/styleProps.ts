@@ -23,6 +23,9 @@ export const STYLE_PROPS = new Set([
   "font-family", "font-size", "font-weight", "font-style", "text-decoration", "color", "background-color",
   "text-align", "line-height", "width", "height", "border-radius", "border", "padding", "opacity",
   "object-fit", "justify-content", "background",
+  // Posisi bebas dari editor visual: offset relatif dari slot asli di dalam alur (bukan `absolute`),
+  // rotasi lewat `rotate` (bukan `transform`, yang bentrok dengan keyframe data-anim) dan lapisan.
+  "position", "left", "top", "rotate", "z-index", "flex",
 ]);
 
 const NUM = String.raw`-?\d+(?:\.\d+)?`;
@@ -35,7 +38,14 @@ const ENUMS: Record<string, string[]> = {
   "text-align": ["left", "center", "right", "justify"],
   "object-fit": ["cover", "contain", "fill", "none"],
   "justify-content": ["flex-start", "center", "flex-end", "space-between", "space-around"],
+  // Hanya relative/static: `absolute`/`fixed` mengeluarkan elemen dari alur dan merusak layout flex/grid.
+  position: ["relative", "static"],
+  // `flex: none` agar width/height hasil resize tidak diciutkan oleh induk flex.
+  flex: ["none"],
 };
+
+/** Batas wajar nilai numerik (px / deg) agar elemen tidak "hilang" jauh di luar stage 1920×1080. */
+const RANGES: Record<string, number> = { left: 9999, top: 9999, rotate: 360 };
 
 const PATTERNS: Record<string, RegExp> = {
   "font-size": new RegExp(`^${LEN}$`),
@@ -49,6 +59,10 @@ const PATTERNS: Record<string, RegExp> = {
   padding: new RegExp(`^${LEN}(?: ${LEN}){0,3}$`),
   opacity: /^(?:0|1|0?\.\d+)$/,
   border: new RegExp(`^(?:none|${LEN}\\s+(?:solid|dashed|dotted)\\s+${COLOR})$`),
+  left: new RegExp(`^(?:auto|0|${NUM}px)$`),
+  top: new RegExp(`^(?:auto|0|${NUM}px)$`),
+  rotate: new RegExp(`^${NUM}deg$`),
+  "z-index": /^(?:auto|-?\d{1,4})$/,
 };
 
 // Karakter aman untuk nilai bebas (font-family, gradient): tanpa url(), ;, {}, <>, backslash.
@@ -72,6 +86,8 @@ export function validateStyle(prop: string, rawValue: string): string {
   const pat = PATTERNS[prop];
   if (pat) {
     if (!pat.test(value)) throw bad("style.valueInvalidWith", { prop, value });
+    const limit = RANGES[prop];
+    if (limit !== undefined && value !== "auto" && Math.abs(parseFloat(value)) > limit) throw bad("style.valueInvalidWith", { prop, value });
     return value;
   }
   // font-family dan background (warna atau gradient)

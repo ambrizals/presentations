@@ -159,6 +159,17 @@ fn deck_write(decks: State<Decks>, id: String, html: String, source: String) -> 
     deck::write(&decks, &id, &html, &source)
 }
 
+/// Draft `index.html` di memori untuk deck dengan auto save mati (tidak menulis disk).
+#[tauri::command]
+fn deck_draft_set(decks: State<Decks>, id: String, html: String) -> AppResult<()> {
+    deck::draft_set(&decks, &id, &html)
+}
+
+#[tauri::command]
+fn deck_draft_clear(decks: State<Decks>, id: String) {
+    decks.clear_draft(&id);
+}
+
 #[tauri::command]
 fn deck_write_assets(decks: State<Decks>, id: String, files: Vec<deck::AssetFile>) -> AppResult<Vec<String>> {
     deck::write_assets(&decks, &id, &files)
@@ -416,6 +427,8 @@ pub fn run() {
             deck_create,
             deck_read,
             deck_write,
+            deck_draft_set,
+            deck_draft_clear,
             deck_write_assets,
             deck_history,
             deck_restore,

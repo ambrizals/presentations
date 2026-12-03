@@ -1,6 +1,6 @@
 # `src/components/studio/`: parts of the Studio
 
-Layout: `ActivityBar` | side panel (`ChatPanel` or `SlideRail`) | `PreviewPane` (+ `InsertBar`) | tabs: `InspectorPanel` / code editors. Settings (`GeneralPanel`, `AiConfigPanel`) live in the global modal, not in the Studio.
+Layout: `ActivityBar` | side panel (`ChatPanel` or `SlideRail`) | `PreviewPane` (with the floating `InsertBar` dock over its stage) | tabs: `InspectorPanel` / code editors. Settings (`GeneralPanel`, `AiConfigPanel`) live in the global modal, not in the Studio.
 
 ## Panels and navigation
 
@@ -18,7 +18,7 @@ Layout: `ActivityBar` | side panel (`ChatPanel` or `SlideRail`) | `PreviewPane` 
 | File | What it does |
 |---|---|
 | `PreviewPane.vue` | The deck iframe (`sandbox="allow-scripts"`), the Edit/View switch, reload with the current slide kept, and `goto/post/setHash` exposed to the parent. Forwards `edit:*` messages only in Edit mode. |
-| `InsertBar.vue` | Buttons to insert title, text, list, button, and media. |
+| `InsertBar.vue` | Floating Dock-style bar at the bottom of the preview: icon-only buttons (tooltip + `aria-label`) to insert title, text, list, media and button. Rendered in `PreviewPane`'s `tools` slot inside the stage. |
 | `InspectorPanel.vue` | The Design tab: Element and Theme sections for the selected element, built from the controls below. Emits intent events; never edits the source itself. |
 | `CodeEditor.vue` | CodeMirror 6 wrapper (HTML/JSON), lazy-loaded; external value changes do not re-emit. |
 | `HistoryDialog.vue` | Version history (snapshots) with restore. |

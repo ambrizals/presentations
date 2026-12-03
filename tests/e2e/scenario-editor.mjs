@@ -57,7 +57,7 @@ try {
   await c.eval(`(() => { const row=[...document.querySelectorAll('.insp .row')][0]; row?.querySelector('.sw button:nth-child(3)')?.click(); })()`); await c.sleep(900);
 
   // 9. sisipkan teks
-  await clickBtn(".insert button", "Teks"); await c.sleep(2000);
+  await c.eval(`document.querySelector('.insert button[aria-label="Teks"]').click()`); await c.sleep(2000);
   ok("sisip teks ke source", /Tulis teks di sini\./.test(SRC()));
   ok("elemen baru terpilih setelah reload", (await insp()).startsWith("Teks"), await insp());
 

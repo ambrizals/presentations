@@ -36,7 +36,7 @@ watch(() => [props.reloadKey, props.mode], () => (loading.value = true));
 // Hash tidak reaktif agar perubahan slide tidak memicu reload sendiri.
 const src = computed(() => {
   void props.reloadKey;
-  return slideUrl(props.id, "index.html", { mode: props.mode === "edit" ? "edit" : undefined, hash });
+  return slideUrl(props.id, "index.html", { mode: props.mode === "edit" ? "edit" : undefined, hash, draft: true });
 });
 
 defineExpose({
@@ -66,7 +66,6 @@ defineExpose({
       <span class="hint">{{ loading ? t("studio.preview.loading") : "" }}</span>
       <button :title="t('studio.preview.refresh')" :aria-label="t('studio.preview.refresh')" @click="emit('refresh')">↻</button>
     </div>
-    <slot name="tools" />
     <div class="stage">
       <iframe
         :key="`${reloadKey}-${mode}`"
@@ -75,6 +74,8 @@ defineExpose({
         sandbox="allow-scripts"
         @load="loading = false; emit('loaded')"
       />
+      <!-- Dock melayang (InsertBar): menumpuk di atas preview, tidak mengecilkan iframe. -->
+      <slot name="tools" />
     </div>
   </div>
 </template>
@@ -85,6 +86,6 @@ defineExpose({
 .bar button { padding: 2px 9px; font-size: 12px; }
 .seg { display: inline-flex; gap: 4px; }
 .hint { flex: 1; font-size: 12px; }
-.stage { flex: 1; min-height: 0; background: #000; }
+.stage { position: relative; flex: 1; min-height: 0; background: #000; }
 iframe { width: 100%; height: 100%; border: 0; display: block; }
 </style>

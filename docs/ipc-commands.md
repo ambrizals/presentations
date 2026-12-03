@@ -36,6 +36,8 @@ A presentation is **one folder anywhere on disk** that contains `index.html`. Th
 | `deck_create` | `parent`, `title`, `lang?` | `{ id, title }` | Creates `<parent>/<slug-of-title>` from the template (localizing placeholder text for `lang`, `template/strings.json`) and opens it. |
 | `deck_read` | `id` | `{ html, meta }` | `meta` is the raw `meta.json` text (`"{}"` when missing). |
 | `deck_write` | `id`, `html`, `source` | – | `source` is `ai`, `manual` or `restore`. Atomic write; snapshots the previous content first. |
+| `deck_draft_set` | `id`, `html` | – | Auto save off: keeps the unsaved `index.html` **in memory only** (≤ 2 MB, registered decks only). The Studio preview/thumbnails read it through `slide://…?draft=1`; the real Viewer never does. Dropped by any `deck_write`. |
+| `deck_draft_clear` | `id` | – | Discards the in-memory draft (leaving the Studio, discarding changes, or a fresh load). |
 | `deck_write_assets` | `id`, `files` | written paths | Files from AI replies; only `assets/**` with extensions `svg,css,js,json,txt`, ≤ 200 KB each. |
 | `deck_history` | `id` | `Snapshot[]` | Newest first, from `.studio/history/`. |
 | `deck_restore` | `id`, `name` | restored html | Writes the snapshot back (and snapshots the current version). |

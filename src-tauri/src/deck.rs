@@ -238,13 +238,27 @@ pub fn write(decks: &Decks, id: &str, html: &str, source: &str) -> AppResult<()>
     }
     let dir = deck_dir(decks, id)?;
     let index = dir.join("index.html");
+    // Isi yang sama dengan disk tetap berarti "sudah tersimpan": draft (jika ada) tidak lagi diperlukan.
     if let Ok(current) = fs::read_to_string(&index) {
         if current == html {
+            decks.clear_draft(id);
             return Ok(());
         }
         snapshot(&dir, source, &current)?;
     }
-    atomic_write(&index, html.as_bytes())
+    atomic_write(&index, html.as_bytes())?;
+    decks.clear_draft(id);
+    Ok(())
+}
+
+/// Simpan draft `index.html` di memori (auto save mati). Tidak menyentuh disk; hanya untuk deck terdaftar.
+pub fn draft_set(decks: &Decks, id: &str, html: &str) -> AppResult<()> {
+    if html.len() > MAX_HTML_BYTES {
+        return Err(AppError::new("deck.too_large"));
+    }
+    deck_dir(decks, id)?;
+    decks.set_draft(id, html.to_string());
+    Ok(())
 }
 
 pub fn restore(decks: &Decks, id: &str, name: &str) -> AppResult<String> {
@@ -541,6 +555,37 @@ mod tests {
         assert_eq!(html, before);
         assert_eq!(history(&decks, &id).unwrap().len(), 2);
         assert!(write(&decks, &id, "x", "evil").is_err());
+    }
+
+    #[test]
+    fn drafts_stay_in_memory_until_a_real_write_clears_them() {
+        let root = tempdir().unwrap();
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        let on_disk = read(&decks, &id).unwrap().html;
+        draft_set(&decks, &id, "<html>draft</html>").unwrap();
+        assert_eq!(decks.draft(&id).as_deref(), Some("<html>draft</html>"));
+        assert_eq!(read(&decks, &id).unwrap().html, on_disk, "draft tidak boleh menyentuh index.html");
+        assert!(history(&decks, &id).unwrap().is_empty());
+        write(&decks, &id, "<html>saved</html>", "manual").unwrap();
+        assert_eq!(decks.draft(&id), None);
+        assert_eq!(read(&decks, &id).unwrap().html, "<html>saved</html>");
+        // menulis isi yang sama dengan disk juga membersihkan draft (mis. Simpan setelah undo ke versi tersimpan)
+        draft_set(&decks, &id, "<html>other</html>").unwrap();
+        write(&decks, &id, "<html>saved</html>", "manual").unwrap();
+        assert_eq!(decks.draft(&id), None);
+    }
+
+    #[test]
+    fn drafts_reject_unknown_decks_and_oversize_html() {
+        let root = tempdir().unwrap();
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert_eq!(draft_set(&decks, "nope", "x").unwrap_err().code, "deck.not_found");
+        assert!(decks.draft("nope").is_none());
+        let big = "x".repeat(MAX_HTML_BYTES + 1);
+        assert_eq!(draft_set(&decks, &id, &big).unwrap_err().code, "deck.too_large");
+        assert!(decks.draft(&id).is_none());
     }
 
     #[test]

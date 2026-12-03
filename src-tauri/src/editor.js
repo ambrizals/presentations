@@ -206,6 +206,8 @@
   window.addEventListener('keydown', function (e) {
     var mod = e.metaKey || e.ctrlKey;
     var k = (e.key || '').toLowerCase();
+    // Simpan (Cmd/Ctrl+S): berlaku juga saat sedang mengetik; teks dikomit dulu (blur) agar ikut tersimpan.
+    if (mod && k === 's') { stop(e); if (editing) editing.blur(); post({ type: 'edit:key', key: 'save' }); return; }
     if (editing) {
       if (k === 'escape') { stop(e); editing.blur(); return; }
       if (k === 'enter') { stop(e); document.execCommand('insertLineBreak'); return; }

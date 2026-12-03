@@ -7,12 +7,15 @@ export interface SlideUrlOpts {
   mode?: "edit" | "thumb";
   /** Slide tujuan (id atau nomor). */
   hash?: string;
+  /** Studio saja: sajikan draft `index.html` di memori (auto save mati) bila ada. Viewer tidak memakainya. */
+  draft?: boolean;
 }
 
 export function slideUrl(id: string, file = "index.html", opts: SlideUrlOpts = {}): string {
   const path = [id, ...file.split("/")].map(encodeURIComponent).join("/");
   const base = isWindows ? `http://slide.localhost/${path}` : `slide://localhost/${path}`;
-  const query = opts.mode ? `?mode=${opts.mode}` : "";
+  const params = [opts.mode ? `mode=${opts.mode}` : "", opts.draft ? "draft=1" : ""].filter(Boolean);
+  const query = params.length ? `?${params.join("&")}` : "";
   const hash = opts.hash && /^[\w-]+$/.test(opts.hash) ? `#${opts.hash}` : "";
   return base + query + hash;
 }

@@ -2,11 +2,31 @@
   "status": {
     "saved": "Tersimpan",
     "dirty": "Mengedit…",
+    "unsaved": "Belum disimpan",
     "saving": "Menyimpan…",
     "error": "Gagal menyimpan"
   },
   "history": "Riwayat",
   "present": "▶ Presentasikan",
+  "autosave": {
+    "label": "Auto save",
+    "tip": "Simpan otomatis. Saat mati, perubahan hanya tampil di preview sampai Anda menyimpan (pengaturan ini per presentasi, di komputer ini)."
+  },
+  "save": {
+    "label": "Simpan",
+    "tip": "Simpan perubahan ({shortcut})"
+  },
+  "unsaved": {
+    "title": "Perubahan belum disimpan",
+    "message": "Presentasi ini punya perubahan yang belum disimpan. Simpan sebelum keluar?",
+    "save": "Simpan",
+    "discard": "Jangan simpan"
+  },
+  "saveFirst": {
+    "title": "Simpan perubahan",
+    "message": "Ada perubahan yang belum disimpan. Simpan dulu? Aksi ini bekerja dari file yang tersimpan.",
+    "ok": "Simpan dan lanjut"
+  },
   "metaInvalid": "meta.json belum valid: {message}",
   "conflict": {
     "message": "File diubah di luar aplikasi, sedangkan editor punya perubahan yang belum tersimpan.",

@@ -22,7 +22,8 @@ interface Snapshot {
 }
 
 interface DeckHandle {
-  flush: () => Promise<void>;
+  /** Pastikan disk memuat semua perubahan (bertanya bila auto save mati); `false` = batal. */
+  ensureSaved: () => Promise<boolean>;
   adoptHtml: (html: string) => void;
 }
 
@@ -182,6 +183,9 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   async function send(prompt: string, mode: ChatMode = "edit") {
     const text = prompt.trim();
     if (!text || busy.value) return;
+    // AI membaca index.html dari disk: perubahan manual yang belum disimpan harus disimpan dulu.
+    if (!(await deck.ensureSaved())) return;
+    if (busy.value) return;
     busy.value = true;
     startTyping();
     await ensureBudget();
@@ -191,7 +195,6 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     persist();
     const rid = (requestId = uid());
     try {
-      await deck.flush(); // simpan edit manual yang tertunda sebelum AI membaca file
       const channel = new Channel<AiEvent>();
       const done = new Promise<void>((resolve) => {
         channel.onmessage = async (ev) => {
@@ -245,7 +248,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   async function undo(item: ChatItem) {
     if (!item.undoName || item.undone) return;
     try {
-      await deck.flush();
+      if (!(await deck.ensureSaved())) return;
       const html = await invoke<string>("deck_restore", { id: id(), name: item.undoName });
       deck.adoptHtml(html);
       item.undone = true;

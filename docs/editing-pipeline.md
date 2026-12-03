@@ -2,7 +2,7 @@
 
 The Studio lets people change a deck without writing code: click an element, change its style, type directly, insert media, reorder slides. All of it is applied as **text patches on `index.html`** (never by re-serializing the DOM), so formatting, comments and scripts written by an AI stay intact.
 
-Code: `src/lib/deckSource.ts` (patching), `src/lib/styleProps.ts` (validation), `src/composables/useDeckEditor.ts` (selection + actions), `src/composables/useDeck.ts` (buffer, autosave, undo), `src-tauri/src/editor.js` (runs inside the preview iframe).
+Code: `src/lib/deckSource.ts` (patching), `src/lib/styleProps.ts` (validation), `src/composables/useDeckEditor.ts` (selection + actions), `src/composables/useDeck.ts` (buffer, autosave or manual save with an in-memory draft, undo), `src-tauri/src/editor.js` (runs inside the preview iframe).
 
 ## Addressing
 
@@ -27,7 +27,7 @@ Every value is validated on the **host side** (`validateStyle`, `validateAttr`, 
 
 ## Live apply vs reload
 
-- **Style, attribute, theme and text edits** are written to the buffer with `deck.applyEdit(next, false, coalesceKey)` and applied to the iframe immediately with `edit:apply` / `edit:theme` (no reload, no flicker). Autosave writes the file after 700 ms; the preview is **not** reloaded.
+- **Style, attribute, theme and text edits** are written to the buffer with `deck.applyEdit(next, false, coalesceKey)` and applied to the iframe immediately with `edit:apply` / `edit:theme` (no reload, no flicker). With auto save on, the file is written after 700 ms; with it off, the buffer goes to the in-memory draft instead (300 ms) and waits for Save. Either way the preview is **not** reloaded for these edits. Cmd/Ctrl+S works everywhere, including inside the preview iframe (`editor.js` posts `edit:key` `save`).
 - **Structural edits** (insert, remove, move, duplicate, slides) use `applyEdit(next, true)`: saved immediately and the preview reloads at the same slide. The new selection is remembered and re-sent as `edit:reselect` once the iframe reports `edit:ready`.
 - Rapid changes of the same control (sliders, steppers) share a coalesce key, so they count as one undo step.
 

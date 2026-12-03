@@ -24,7 +24,7 @@ Read `docs/architecture.md` for the diagram. Essentials:
 | Deck history, open folder, create deck | `HomeView.vue`, `RecentMenu.vue`, `useRecent.ts`, `recent.rs`, `deck::create` |
 | Presenter + persisted deck state | `ViewerView.vue`, `usePresentationBridge.ts`, `state.rs`, `protocol.rs` (BRIDGE) |
 | Studio shell, layout, shortcuts | `StudioView.vue`, `ActivityBar.vue` |
-| Buffer, autosave, undo | `useDeck.ts` |
+| Buffer, autosave (per deck) / manual save + draft, undo | `useDeck.ts`, `useAutosave.ts` |
 | Visual editor | `useDeckEditor.ts`, `deckSource.ts`, `styleProps.ts`, `InspectorPanel.vue`, `src-tauri/src/editor.js` |
 | Slide rail + thumbnails | `SlideRail.vue`, `SlideThumb.vue`, `thumbQueue.ts`, `protocol.rs` (thumb mode) |
 | AI chat, threads, compaction | `ChatPanel.vue`, `useAiChat.ts`, `useThreads.ts`, `context.ts`, `ai.rs`, `deck.rs` (threads) |

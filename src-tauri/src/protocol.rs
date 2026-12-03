@@ -70,6 +70,11 @@ pub enum Mode {
     Thumb,
 }
 
+/// `draft=1`: Studio meminta `index.html` dari draft di memori (bila ada), bukan dari disk.
+pub fn wants_draft(query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.split('&').any(|kv| kv == "draft=1"))
+}
+
 /// Baca `mode` dari query string; nilai tak dikenal = Viewer.
 pub fn parse_mode(query: Option<&str>) -> Mode {
     match query.and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("mode="))) {
@@ -200,10 +205,18 @@ pub fn handle(decks: &Decks, url_path: &str, query: Option<&str>, range: Option<
             let mime = mime_guess::from_path(&file).first_or_octet_stream();
             let is_index = file.file_name().is_some_and(|n| n == "index.html");
             if is_index {
-                return match fs::read(&file) {
+                // Hanya `index.html` di root deck yang punya draft (bukan `assets/index.html`).
+                let draft = (wants_draft(query) && file.parent() == root.canonicalize().ok().as_deref())
+                    .then(|| decks.draft(id))
+                    .flatten();
+                let source = match draft {
+                    Some(d) => Ok(d),
+                    None => fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()),
+                };
+                return match source {
                     Err(_) => response(404, "text/plain", b"not found".to_vec()),
-                    Ok(bytes) => {
-                        let html = inject_bridge(&String::from_utf8_lossy(&bytes), parse_mode(query));
+                    Ok(html) => {
+                        let html = inject_bridge(&html, parse_mode(query));
                         response(200, "text/html; charset=utf-8", html.into_bytes())
                     }
                 };
@@ -377,6 +390,33 @@ mod tests {
         assert!(t.contains("pointer-events:none") && t.contains("animation:none"));
         assert!(!t.contains("parent.postMessage"));
         assert!(t.contains("ready: Promise.resolve()"));
+    }
+
+    #[test]
+    fn draft_is_served_only_when_requested_and_never_to_the_viewer() {
+        let (tmp, decks, id) = registered_deck("<html><head></head><body>disk</body></html>");
+        let url = format!("/{id}/index.html");
+        let body = |q: Option<&str>| String::from_utf8(handle(&decks, &url, q, None).into_body()).unwrap();
+        assert!(body(Some("draft=1")).contains("disk"), "tanpa draft: isi disk");
+        decks.set_draft(&id, "<html><head></head><body>draft</body></html>".into());
+        assert!(body(Some("draft=1")).contains("draft"));
+        assert!(body(Some("mode=edit&draft=1")).contains("__deckEditor"), "draft tetap disuntik bridge/editor");
+        assert!(body(None).contains("disk"), "Viewer asli membaca disk");
+        assert!(body(Some("mode=edit")).contains("disk"));
+        assert!(body(Some("draft=0")).contains("disk"));
+        // berkas lain bernama index.html di sub-folder tidak ikut diganti draft
+        fs::write(tmp.path().join("any-name/assets/index.html"), "<head></head>asset").unwrap();
+        let asset = String::from_utf8(handle(&decks, &format!("/{id}/assets/index.html"), Some("draft=1"), None).into_body()).unwrap();
+        assert!(asset.contains("asset") && !asset.contains("draft"));
+    }
+
+    #[test]
+    fn draft_query_is_parsed_strictly() {
+        assert!(wants_draft(Some("draft=1")));
+        assert!(wants_draft(Some("mode=edit&draft=1")));
+        assert!(!wants_draft(None));
+        assert!(!wants_draft(Some("draft=10")));
+        assert!(!wants_draft(Some("xdraft=1")));
     }
 
     #[test]

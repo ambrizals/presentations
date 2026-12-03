@@ -24,7 +24,7 @@ Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) fo
 
 ## Source of truth
 
-`<deck>/index.html` on disk is the only source of truth. The AI, the code editor, the visual editor and any external editor all end up writing that file; the preview always loads it from disk through the `slide://` protocol. Before an AI or restore write, the previous content is snapshotted to `<deck>/.studio/history/` (30 kept; rapid manual autosaves are throttled to one snapshot per 30 s).
+`<deck>/index.html` on disk is the only source of truth. The AI, the code editor, the visual editor and any external editor all end up writing that file; the preview loads it from disk through the `slide://` protocol. Exception: with **Auto save turned off** for a presentation (Studio title bar, stored per deck in `localStorage`, default on), unsaved edits live only in an in-memory **draft** (`deck_draft_set`) that the Studio's preview and thumbnails read via `?draft=1`; nothing touches disk until Save (Cmd/Ctrl+S). The Viewer always reads the saved file, so presenting, running the AI and restoring history first ask to save. Before an AI or restore write, the previous content is snapshotted to `<deck>/.studio/history/` (30 kept; rapid manual autosaves are throttled to one snapshot per 30 s).
 
 A deck is **one folder anywhere on disk** (there is no library folder). Opening a folder adds it to the history; the Home screen lists that history:
 

@@ -28,7 +28,7 @@ async function load() {
   const free = await acquireThumbSlot();
   if (!alive || !visible.value || mine !== n.value) return free();
   release = free;
-  src.value = slideUrl(props.deckId, "index.html", { mode: "thumb", hash: props.hash });
+  src.value = slideUrl(props.deckId, "index.html", { mode: "thumb", hash: props.hash, draft: true });
   timer = window.setTimeout(done, 4000); // jangan menahan antrean bila iframe tak kunjung selesai
 }
 

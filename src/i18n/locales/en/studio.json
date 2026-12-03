@@ -2,11 +2,31 @@
   "status": {
     "saved": "Saved",
     "dirty": "Editing…",
+    "unsaved": "Unsaved",
     "saving": "Saving…",
     "error": "Failed to save"
   },
   "history": "History",
   "present": "▶ Present",
+  "autosave": {
+    "label": "Auto save",
+    "tip": "Save automatically. When off, changes stay in the preview until you save (this setting is per presentation, on this computer)."
+  },
+  "save": {
+    "label": "Save",
+    "tip": "Save changes ({shortcut})"
+  },
+  "unsaved": {
+    "title": "Unsaved changes",
+    "message": "This presentation has changes that are not saved yet. Save them before leaving?",
+    "save": "Save",
+    "discard": "Don't save"
+  },
+  "saveFirst": {
+    "title": "Save changes",
+    "message": "There are unsaved changes. Save them first? This action works from the saved file.",
+    "ok": "Save and continue"
+  },
   "metaInvalid": "meta.json is not valid yet: {message}",
   "conflict": {
     "message": "The file was changed outside the app, but the editor has unsaved changes.",

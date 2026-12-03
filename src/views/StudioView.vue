@@ -14,11 +14,12 @@ import InspectorPanel from "../components/studio/InspectorPanel.vue";
 import InsertBar from "../components/studio/InsertBar.vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { blocks, MEDIA_EXTENSIONS, mediaKind, mediaSnippet } from "../lib/mediaSnippets";
 import { useDeckEditor } from "../composables/useDeckEditor";
 import { countGotoTo, parseDeck, type SlideInfo, type ThemeVar } from "../lib/deckSource";
 import { slideLayouts } from "../lib/slideLayouts";
-import { confirmAction } from "../lib/dialog";
+import { askSaveChanges, confirmAction } from "../lib/dialog";
 import ChatPanel from "../components/studio/ChatPanel.vue";
 import HistoryDialog from "../components/studio/HistoryDialog.vue";
 import { useAiChat } from "../composables/useAiChat";
@@ -26,13 +27,18 @@ import { useThreads } from "../composables/useThreads";
 import { useAiConfig } from "../composables/useAiConfig";
 import { useSettingsModal } from "../composables/useSettingsModal";
 import { useDeck } from "../composables/useDeck";
+import { useAutosave } from "../composables/useAutosave";
 
 const CodeEditor = defineAsyncComponent(() => import("../components/studio/CodeEditor.vue"));
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
 const { t } = useI18n();
-const deck = useDeck(() => props.id);
+// Auto save per presentasi (per perangkat). Mati = perubahan jadi draft di memori sampai disimpan manual.
+const autosave = useAutosave(() => props.id);
+const deck = useDeck(() => props.id, autosave);
+const isMac = navigator.userAgent.includes("Mac");
+const saveShortcut = isMac ? "⌘S" : "Ctrl+S";
 const threads = useThreads(() => props.id);
 const chat = useAiChat(() => props.id, deck, threads);
 
@@ -47,6 +53,10 @@ async function removeThread(tid: string) {
 }
 
 const showHistory = ref(false);
+// Memulihkan versi menimpa index.html di disk, jadi perubahan yang belum disimpan diselesaikan dulu.
+async function openHistory() {
+  if (await deck.ensureSaved()) showHistory.value = true;
+}
 const ai = useAiConfig();
 const { openSettings } = useSettingsModal();
 
@@ -170,7 +180,7 @@ function onSlideHash(h: string) {
   currentSlide.value = i >= 0 ? i : Math.max(0, Number(h) - 1 || 0);
 }
 
-const editor = useDeckEditor({ deck, post: (m) => preview.value?.post(m), say });
+const editor = useDeckEditor({ deck, post: (m) => preview.value?.post(m), say, onSave: () => void deck.save() });
 const runOp = editor.runOp;
 
 // ---------------------------------------------------------------- sisipkan blok & media
@@ -279,12 +289,19 @@ watch(mode, (m) => {
 });
 
 async function present() {
-  await deck.flush();
+  // Viewer membaca dari disk, bukan dari draft.
+  if (!(await deck.ensureSaved())) return;
   router.push({ name: "present", params: { id: props.id } });
 }
 
-// Pintasan undo/redo untuk edit visual (diabaikan saat mengetik di input/editor kode).
+// Pintasan: Cmd/Ctrl+S menyimpan (di mana pun fokusnya, termasuk editor kode); undo/redo untuk edit visual
+// (diabaikan saat mengetik di input/editor kode).
 function onShortcut(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (deck.loaded.value) void deck.save();
+    return;
+  }
   if ((e.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"],.cm-editor')) return;
   if (!(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
@@ -300,14 +317,33 @@ function onShortcut(e: KeyboardEvent) {
 
 let unlisten: UnlistenFn | undefined;
 let unlistenDrop: UnlistenFn | undefined;
-// Simpan edit tertunda sebelum meninggalkan Studio (tombol Kembali di title bar).
-async function flushPending() {
-  await deck.flush();
+let unlistenClose: UnlistenFn | undefined;
+/**
+ * Boleh meninggalkan Studio? Auto save aktif: selesaikan yang tertunda. Auto save mati dengan perubahan
+ * belum tersimpan: tanya Simpan / Buang / Batal (Batal atau gagal menyimpan = tetap di Studio).
+ */
+async function guardLeave(): Promise<boolean> {
+  if (!autosave.value && deck.hasUnsaved()) {
+    const choice = await askSaveChanges({
+      title: t("studio.unsaved.title"),
+      message: t("studio.unsaved.message"),
+      save: t("studio.unsaved.save"),
+      discard: t("studio.unsaved.discard"),
+    });
+    if (choice === "cancel") return false;
+    if (choice === "save") {
+      await deck.save();
+      if (deck.status.value === "error") return false;
+    }
+  } else {
+    await deck.flush();
+  }
   await threads.flush();
+  return true;
 }
-onBeforeRouteLeave(flushPending);
-// Pindah ke deck lain lewat menu "Terbaru": komponen yang sama dipakai ulang (id berubah), jadi simpan dulu.
-onBeforeRouteUpdate(flushPending);
+// Tombol Kembali di title bar, dan pindah deck lewat menu "Terbaru" (komponen yang sama dipakai ulang).
+onBeforeRouteLeave(guardLeave);
+onBeforeRouteUpdate(guardLeave);
 
 onMounted(async () => {
   window.addEventListener("keydown", onShortcut);
@@ -323,6 +359,15 @@ onMounted(async () => {
     for (const path of ev.payload.paths) await insertMedia(path);
   });
   invoke("watch_deck", { id: props.id }).catch((e) => console.error("watch_deck:", e));
+  // Menutup jendela: tanpa penjaga ini perubahan yang belum disimpan (atau 700 ms terakhir) hilang.
+  try {
+    unlistenClose = await getCurrentWindow().onCloseRequested(async (ev) => {
+      ev.preventDefault();
+      if (await guardLeave()) await getCurrentWindow().destroy();
+    });
+  } catch (e) {
+    console.error("onCloseRequested:", e);
+  }
 });
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onShortcut);
@@ -331,6 +376,11 @@ onBeforeUnmount(() => {
   clearTimeout(noticeTimer);
   unlisten?.();
   unlistenDrop?.();
+  try {
+    unlistenClose?.();
+  } catch {
+    /* sudah dilepas */
+  }
   invoke("unwatch_deck").catch(() => {});
 });
 </script>
@@ -340,7 +390,13 @@ onBeforeUnmount(() => {
     <Teleport to="#tb-title"><span data-tauri-drag-region>{{ title }}</span></Teleport>
     <Teleport to="#tb-actions">
       <span class="tb-status" :class="{ error: deck.status.value === 'error' }">{{ statusText }}</span>
-      <button :disabled="!deck.loaded.value" @click="showHistory = true">{{ t("studio.history") }}</button>
+      <label class="tb-switch" :title="t('studio.autosave.tip')">
+        <input v-model="autosave" type="checkbox" role="switch" :aria-label="t('studio.autosave.label')" />
+        <span class="track" aria-hidden="true" />
+        <span>{{ t("studio.autosave.label") }}</span>
+      </label>
+      <button v-if="!autosave" :disabled="!deck.loaded.value || !deck.dirty.value" :title="t('studio.save.tip', { shortcut: saveShortcut })" @click="deck.save()">{{ t("studio.save.label") }}</button>
+      <button :disabled="!deck.loaded.value" @click="openHistory">{{ t("studio.history") }}</button>
       <button class="primary" :disabled="!deck.loaded.value" @click="present">{{ t("studio.present") }}</button>
     </Teleport>
 
@@ -374,6 +430,7 @@ onBeforeUnmount(() => {
             :provider="ai.settings.value.provider"
             :model="ai.settings.value.model"
             :models="ai.models.value"
+            :before-send="deck.ensureSaved"
             @send="chat.send"
             @stop="chat.cancel"
             @undo="chat.undo"

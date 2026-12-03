@@ -34,6 +34,8 @@ interface Deps {
   /** Kirim perintah ke iframe preview. */
   post: (msg: Record<string, unknown>) => void;
   say: (msg: string) => void;
+  /** Cmd/Ctrl+S yang ditekan di dalam preview (iframe tidak meneruskan tombol ke jendela host). */
+  onSave?: () => void;
 }
 
 const KINDS = ["text", "image", "video", "audio", "box", "button", "slide"];
@@ -54,7 +56,7 @@ function strMap(v: unknown): Record<string, string> {
 /** `postMessage` memakai structured clone yang menolak Proxy reaktif Vue, jadi kirim salinan polos. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-export function useDeckEditor({ deck, post: rawPost, say }: Deps) {
+export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
   const post = (m: Record<string, unknown>) => rawPost(plain(m));
   const selection = ref<SelInfo | null>(null);
   const editing = ref(false);
@@ -128,6 +130,7 @@ export function useDeckEditor({ deck, post: rawPost, say }: Deps) {
         else if (m.key === "redo") redo();
         else if (m.key === "duplicate") duplicateEl();
         else if (m.key === "delete") removeEl();
+        else if (m.key === "save") onSave?.();
         return;
     }
   }

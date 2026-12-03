@@ -25,6 +25,8 @@ const props = defineProps<{
   summary: ThreadSummary | null;
   compacting: boolean;
   flash: string | null;
+  /** Dipanggil sebelum kirim; `false` membatalkan dan teks yang diketik dipertahankan. */
+  beforeSend?: () => Promise<boolean>;
   context: { tokens: number; budget: number; percent: number; summarized: number; active: number; canCompact: boolean };
 }>();
 const emit = defineEmits<{
@@ -79,9 +81,10 @@ const chips = computed(() =>
     : [t("chat.chips.edit1"), t("chat.chips.edit2"), t("chat.chips.edit3"), t("chat.chips.edit4")],
 );
 
-function submit() {
+async function submit() {
   const text = input.value.trim();
   if (!text || props.busy || props.needsSetup) return;
+  if (props.beforeSend && !(await props.beforeSend())) return;
   emit("send", text, mode.value);
   input.value = "";
 }

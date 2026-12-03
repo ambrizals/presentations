@@ -56,7 +56,7 @@ export async function launch({ width = 1600, height = 950 } = {}) {
 export const MOCK = `(() => {
   let nextId = 1;
   window.__calls = [];
-  window.__mock = { reply: null, ask: true, pick: null };
+  window.__mock = { reply: null, ask: true, pick: null, choice: 'cancel' };
   // Meniru plugin dialog Tauri: window.confirm menjadi fungsi async (mengembalikan Promise, bukan boolean).
   window.confirm = async (m) => { window.__calls.push({ cmd: 'window.confirm', args: { message: String(m) } }); return window.__mock.ask; };
   window.__TAURI_INTERNALS__ = {
@@ -70,6 +70,9 @@ export const MOCK = `(() => {
       if (cmd === 'plugin:dialog|message') {
         // Seperti plugin asli: mengembalikan LABEL tombol yang ditekan (ask() membandingkannya dengan okLabel).
         const b = args.buttons;
+        // Tiga pilihan (Simpan / Buang / Batal): window.__mock.choice = 'save' | 'discard' | 'cancel'.
+        const ync = b && b.YesNoCancelCustom;
+        if (ync) return Promise.resolve(window.__mock.choice).then((v) => (v === 'save' ? ync[0] : v === 'discard' ? ync[1] : ync[2]));
         const pair = b && b.OkCancelCustom;
         const ok = pair ? pair[0] : (b && b.Custom ? b.Custom[0] : 'Ok');
         const cancel = pair ? pair[1] : 'Cancel';

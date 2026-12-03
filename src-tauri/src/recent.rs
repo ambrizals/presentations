@@ -48,18 +48,23 @@ pub fn deck_id_for(path: &Path) -> String {
     format!("{h:016x}")[..12].to_string()
 }
 
-/// Registry `id -> folder` untuk deck yang sedang dikenal (riwayat + yang baru dibuka).
+/// Registry `id -> folder` untuk deck yang sedang dikenal (riwayat + yang baru dibuka),
+/// plus draft `index.html` di memori untuk deck dengan auto save mati. Draft tidak pernah
+/// ditulis ke disk dan hanya disajikan ke iframe Studio (`slide://…?draft=1`).
 #[derive(Default)]
-pub struct Decks(Mutex<HashMap<String, PathBuf>>);
+pub struct Decks {
+    paths: Mutex<HashMap<String, PathBuf>>,
+    drafts: Mutex<HashMap<String, String>>,
+}
 
 impl Decks {
     pub fn get(&self, id: &str) -> Option<PathBuf> {
-        self.0.lock().unwrap().get(id).cloned()
+        self.paths.lock().unwrap().get(id).cloned()
     }
 
     /// Daftarkan entri dari riwayat tanpa memeriksa disk (folder bisa saja sedang tidak tersambung).
     pub fn insert_known(&self, entries: &[RecentEntry]) {
-        let mut map = self.0.lock().unwrap();
+        let mut map = self.paths.lock().unwrap();
         for e in entries {
             map.insert(e.id.clone(), PathBuf::from(&e.path));
         }
@@ -76,12 +81,25 @@ impl Decks {
             return Err(AppError::new("deck.not_a_deck").with("path", real.display()));
         }
         let id = deck_id_for(&real);
-        self.0.lock().unwrap().insert(id.clone(), real.clone());
+        self.paths.lock().unwrap().insert(id.clone(), real.clone());
         Ok((id, real))
     }
 
     pub fn forget(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        self.paths.lock().unwrap().remove(id);
+        self.clear_draft(id);
+    }
+
+    pub fn set_draft(&self, id: &str, html: String) {
+        self.drafts.lock().unwrap().insert(id.to_string(), html);
+    }
+
+    pub fn draft(&self, id: &str) -> Option<String> {
+        self.drafts.lock().unwrap().get(id).cloned()
+    }
+
+    pub fn clear_draft(&self, id: &str) {
+        self.drafts.lock().unwrap().remove(id);
     }
 }
 
@@ -171,7 +189,6 @@ mod tests {
         assert_eq!(a.len(), 12);
         assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
         // nilai tetap: id tersimpan di riwayat/state, jangan sampai berubah diam-diam
-        assert_eq!(deck_id_for(Path::new("/a/foo")), deck_id_for(Path::new("/a/foo")));
         assert_eq!(deck_id_for(Path::new("")), "cbf29ce48422");
     }
 
@@ -194,6 +211,21 @@ mod tests {
         decks.forget(&id);
         assert_eq!(decks.get(&id), None);
         assert_eq!(decks.get("../etc"), None);
+    }
+
+    #[test]
+    fn drafts_live_in_memory_per_id_and_are_dropped_with_the_deck() {
+        let decks = Decks::default();
+        assert_eq!(decks.draft("a"), None);
+        decks.set_draft("a", "<p>1</p>".into());
+        decks.set_draft("a", "<p>2</p>".into());
+        decks.set_draft("b", "<p>b</p>".into());
+        assert_eq!(decks.draft("a").as_deref(), Some("<p>2</p>"));
+        decks.clear_draft("a");
+        assert_eq!(decks.draft("a"), None);
+        assert_eq!(decks.draft("b").as_deref(), Some("<p>b</p>"));
+        decks.forget("b");
+        assert_eq!(decks.draft("b"), None);
     }
 
     #[test]

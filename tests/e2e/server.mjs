@@ -17,6 +17,8 @@ const PORT = Number(process.env.E2E_API_PORT ?? 8099);
 // Riwayat tiruan: satu deck nyata (belajar-variabel) dan satu entri yang foldernya sudah hilang.
 // `kedua` disalin ke LIB tetapi belum ada di riwayat, supaya skenario bisa "membuka folder" ke sana.
 const recent = [];
+// Draft index.html di memori (auto save mati), seperti `Decks` di Rust: dibuang oleh deck_write.
+const drafts = new Map();
 function copyExample(name) {
   fs.rmSync(path.join(LIB, name), { recursive: true, force: true });
   fs.cpSync(path.join(REPO, "examples", name), path.join(LIB, name), { recursive: true, filter: (p) => !p.includes(".studio") });
@@ -25,6 +27,7 @@ function resetDeck() {
   copyExample("belajar-variabel");
   copyExample("kedua");
   recent.length = 0;
+  drafts.clear();
   recent.push(
     { id: "belajar-variabel", path: path.join(LIB, "belajar-variabel") },
     { id: "folder-hilang", path: path.join(LIB, "tidak-ada", "folder-hilang") },
@@ -79,10 +82,20 @@ const api = {
   },
   app_get_language: () => prefs.language,
   app_set_language: ({ language }) => { prefs.language = language; return null; },
-  __reset_prefs: () => { prefs.language = null; return null; },
+  // Pengaturan AI juga dipulihkan: scenario-settings mengganti provider, dan skenario berikutnya (mis. threads)
+  // butuh provider bawaan tanpa kunci agar chat tidak terblokir "Set up AI".
+  __reset_prefs: () => {
+    prefs.language = null;
+    state.ai = { provider: "kilo", base_url: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free" };
+    state.keys.clear();
+    return null;
+  },
   __reset_deck: () => { resetDeck(); return null; },
   deck_read: ({ id }) => ({ html: fs.readFileSync(`${LIB}/${id}/index.html`, "utf8"), meta: fs.existsSync(`${LIB}/${id}/meta.json`) ? fs.readFileSync(`${LIB}/${id}/meta.json`, "utf8") : "{}" }),
-  deck_write: ({ id, html }) => { fs.writeFileSync(`${LIB}/${id}/index.html`, html); return null; },
+  deck_write: ({ id, html }) => { fs.writeFileSync(`${LIB}/${id}/index.html`, html); drafts.delete(id); return null; },
+  deck_draft_set: ({ id, html }) => { drafts.set(id, html); return null; },
+  deck_draft_clear: ({ id }) => { drafts.delete(id); return null; },
+  __draft: ({ id }) => drafts.get(id) ?? null,
   deck_update_meta: ({ id, meta }) => { fs.writeFileSync(`${LIB}/${id}/meta.json`, meta); return null; },
   deck_history: () => [],
   chat_load: () => store.legacy,
@@ -139,6 +152,11 @@ http.createServer((req, res) => {
   const ext = path.extname(file).slice(1);
   res.setHeader("content-type", MIME[ext] ?? "application/octet-stream");
   res.setHeader("cache-control", "no-store");
-  if (path.basename(file) === "index.html") return res.end(inject(fs.readFileSync(file, "utf8"), url.searchParams.get("mode")));
+  if (path.basename(file) === "index.html") {
+    // Seperti protocol.rs: draft hanya disajikan untuk index.html di root deck bila diminta lewat ?draft=1.
+    const id = rel.split("/")[0];
+    const draft = url.searchParams.get("draft") === "1" && rel === `${id}/index.html` ? drafts.get(id) : undefined;
+    return res.end(inject(draft ?? fs.readFileSync(file, "utf8"), url.searchParams.get("mode")));
+  }
   res.end(fs.readFileSync(file));
 }).listen(PORT, () => console.log("server up", PORT));

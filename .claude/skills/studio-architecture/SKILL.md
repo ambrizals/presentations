@@ -10,18 +10,18 @@ Read `docs/architecture.md` for the diagram. Essentials:
 ## Layers
 
 - **Webview (Vue)**: `src/views/*` (Home, Studio, Viewer) → components (`src/components/studio/*`) → composables (`src/composables/*`) → pure helpers (`src/lib/*`). Routing is hash-based.
-- **Rust**: `src-tauri/src/lib.rs` registers commands; logic is in `deck.rs`, `ai.rs`, `protocol.rs`, `library.rs`, `state.rs`, `watcher.rs`; errors are `AppError` codes (`error.rs`).
+- **Rust**: `src-tauri/src/lib.rs` registers commands; logic is in `deck.rs`, `ai.rs`, `protocol.rs`, `recent.rs`, `library.rs`, `state.rs`, `watcher.rs`; errors are `AppError` codes (`error.rs`).
 - **Preview iframe**: loads `slide://localhost/<deck-id>/index.html` (Windows: `http://slide.localhost/...`) with `sandbox="allow-scripts"`. Rust injects a bridge script after `<head>`; `?mode=edit` also injects `editor.js`; `?mode=thumb` injects an inert variant.
 
 ## Source of truth
 
-`<library>/<deck-id>/index.html`. AI, code editor, visual editor and external editors all write that file; the preview reloads from disk. Snapshots go to `.studio/history/`, conversations to `.studio/threads/`.
+`<any folder>/index.html` (a deck is one folder; the frontend only knows an opaque id resolved by `recent::Decks`). AI, code editor, visual editor and external editors all write that file; the preview reloads from disk. Snapshots go to `.studio/history/`, conversations to `.studio/threads/`.
 
 ## Feature map
 
 | Feature | Files |
 |---|---|
-| Library list, create deck | `HomeView.vue`, `useLibrary.ts`, `library.rs`, `deck::create` |
+| Deck history, open folder, create deck | `HomeView.vue`, `RecentMenu.vue`, `useRecent.ts`, `recent.rs`, `deck::create` |
 | Presenter + persisted deck state | `ViewerView.vue`, `usePresentationBridge.ts`, `state.rs`, `protocol.rs` (BRIDGE) |
 | Studio shell, layout, shortcuts | `StudioView.vue`, `ActivityBar.vue` |
 | Buffer, autosave, undo | `useDeck.ts` |

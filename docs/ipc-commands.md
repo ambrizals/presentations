@@ -14,31 +14,32 @@ Fallible commands return `Result<T, AppError>` (`src-tauri/src/error.rs`). On th
 
 Show it with `errorText(e)` from `src/lib/errors.ts`, which translates `errors.<code>` in the active language. Every code must exist in `src/i18n/locales/{en,id}/errors.json` (checked by `tests/errors-parity.test.ts`). Raw provider/system text travels in `params.detail` and is appended through the `{suffix}` placeholder.
 
-## Library and viewer state
+## Opening decks, history and viewer state
+
+A presentation is **one folder anywhere on disk** that contains `index.html`. There is no library folder: opening a folder records it in the history (`settings.json`, key `recent_decks`, newest first, max 100). The old `library_path` setting is migrated once at startup (each deck inside it is added to the history, and its viewer state moves to the new id), then removed.
 
 | Command | Arguments | Returns | Notes |
 |---|---|---|---|
-| `get_library_path` | – | `string \| null` | Folder chosen by the user (stored in `settings.json`, key `library_path`). |
-| `set_library_path` | `path` | – | Must be an existing directory. |
-| `list_presentations` | – | `Presentation[]` | Scans immediate sub-folders that contain `index.html`; hidden folders (`.name`) are skipped. |
+| `deck_open` | `path` | `{ id, title }` | Registers the folder (must contain `index.html`, else `deck.not_a_deck`) and moves it to the top of the history. |
+| `recent_list` | – | `Recent[]` | History, newest first, with current `meta.json`/`<title>` info. `missing: true` when the folder no longer exists. |
+| `recent_remove` | `id` | – | Removes the entry and its saved viewer state. The folder on disk is never touched. |
 | `state_load` | `id` | JSON object | Persistent per-presentation state (`state.json`), used by `Deck.state`. |
 | `state_set` | `id`, `key`, `value` | – | Key ≤ 200 chars, whole state ≤ 1 MB. |
 | `state_reset` | `id` | – | Used by the viewer's "Reset data". |
 
 ## Presentation files (`deck_*`)
 
-`id` is always the folder name of a presentation inside the library (a single path component, never hidden).
+`id` is an **opaque, stable identifier** for a folder (12 hex characters, a hash of its canonical path), returned by `deck_open`/`deck_create`/`recent_list`. Rust resolves it through a registry (`recent::Decks`) rebuilt from the history at startup; an id it does not know fails with `deck.not_found`. The webview never sends deck paths (except the user-chosen `path` of `deck_open` and `deck_import_asset`).
 
 | Command | Arguments | Returns | Notes |
 |---|---|---|---|
-| `deck_create` | `title`, `lang?` | new `id` | Copies the template, localizing placeholder text for `lang` (`template/strings.json`). |
+| `deck_create` | `parent`, `title`, `lang?` | `{ id, title }` | Creates `<parent>/<slug-of-title>` from the template (localizing placeholder text for `lang`, `template/strings.json`) and opens it. |
 | `deck_read` | `id` | `{ html, meta }` | `meta` is the raw `meta.json` text (`"{}"` when missing). |
 | `deck_write` | `id`, `html`, `source` | – | `source` is `ai`, `manual` or `restore`. Atomic write; snapshots the previous content first. |
 | `deck_write_assets` | `id`, `files` | written paths | Files from AI replies; only `assets/**` with extensions `svg,css,js,json,txt`, ≤ 200 KB each. |
 | `deck_history` | `id` | `Snapshot[]` | Newest first, from `.studio/history/`. |
 | `deck_restore` | `id`, `name` | restored html | Writes the snapshot back (and snapshots the current version). |
 | `deck_update_meta` | `id`, `meta` | – | Must be valid JSON. |
-| `deck_delete` | `id` | – | Removes the folder and its saved viewer state. |
 | `deck_import_asset` | `id`, `path` | `assets/<name>` | Copies a user-chosen media file (png, jpg, jpeg, gif, webp, svg, mp4, webm, mp3, wav, ogg, m4a; ≤ 50 MB). Rejects symlinks. |
 | `watch_deck` | `id` | – | Starts a file watcher; emits `deck-changed` (see below). |
 | `unwatch_deck` | – | – | Stops the watcher. |

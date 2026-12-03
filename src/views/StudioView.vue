@@ -6,7 +6,7 @@ import { errorText } from "../lib/errors";
 import { slideTitle } from "../lib/slideTitle";
 import { threadTitle } from "../lib/threadTitle";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { onBeforeRouteLeave, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
 import PreviewPane, { type PreviewMode } from "../components/studio/PreviewPane.vue";
 import SlideRail from "../components/studio/SlideRail.vue";
 import ActivityBar, { type ActivityId } from "../components/studio/ActivityBar.vue";
@@ -301,10 +301,13 @@ function onShortcut(e: KeyboardEvent) {
 let unlisten: UnlistenFn | undefined;
 let unlistenDrop: UnlistenFn | undefined;
 // Simpan edit tertunda sebelum meninggalkan Studio (tombol Kembali di title bar).
-onBeforeRouteLeave(async () => {
+async function flushPending() {
   await deck.flush();
   await threads.flush();
-});
+}
+onBeforeRouteLeave(flushPending);
+// Pindah ke deck lain lewat menu "Terbaru": komponen yang sama dipakai ulang (id berubah), jadi simpan dulu.
+onBeforeRouteUpdate(flushPending);
 
 onMounted(async () => {
   window.addEventListener("keydown", onShortcut);

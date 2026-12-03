@@ -14,12 +14,26 @@ const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const LIB = fs.mkdtempSync(path.join(os.tmpdir(), "studio-e2e-lib-"));
 const PORT = Number(process.env.E2E_API_PORT ?? 8099);
 
+// Riwayat tiruan: satu deck nyata (belajar-variabel) dan satu entri yang foldernya sudah hilang.
+// `kedua` disalin ke LIB tetapi belum ada di riwayat, supaya skenario bisa "membuka folder" ke sana.
+const recent = [];
+function copyExample(name) {
+  fs.rmSync(path.join(LIB, name), { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "examples", name), path.join(LIB, name), { recursive: true, filter: (p) => !p.includes(".studio") });
+}
 function resetDeck() {
-  fs.rmSync(path.join(LIB, "belajar-variabel"), { recursive: true, force: true });
-  fs.cpSync(path.join(REPO, "examples/belajar-variabel"), path.join(LIB, "belajar-variabel"), {
-    recursive: true,
-    filter: (p) => !p.includes(".studio"),
-  });
+  copyExample("belajar-variabel");
+  copyExample("kedua");
+  recent.length = 0;
+  recent.push(
+    { id: "belajar-variabel", path: path.join(LIB, "belajar-variabel") },
+    { id: "folder-hilang", path: path.join(LIB, "tidak-ada", "folder-hilang") },
+  );
+}
+function titleOf(dir) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")).title; } catch { /* tanpa meta.json */ }
+  const m = /<title>(.*?)<\/title>/is.exec(fs.readFileSync(path.join(dir, "index.html"), "utf8"));
+  return m ? m[1].trim() : path.basename(dir);
 }
 resetDeck();
 process.on("exit", () => fs.rmSync(LIB, { recursive: true, force: true }));
@@ -43,7 +57,26 @@ const store = { index: new Map(), threads: new Map(), legacy: null, retired: fal
 const prefs = { language: null };
 const state = { ai: { provider: "kilo", base_url: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free" }, keys: new Set() };
 const api = {
-  get_library_path: () => LIB,
+  __lib: () => LIB,
+  // Menyerupai deck_open: folder harus berisi index.html; id = nama folder (di aplikasi nyata: hash path).
+  deck_open: ({ path: p }) => {
+    if (!fs.existsSync(path.join(p, "index.html"))) throw { code: "deck.not_a_deck", params: { path: p } };
+    const id = path.basename(p);
+    const at = recent.findIndex((r) => r.id === id);
+    if (at >= 0) recent.splice(at, 1);
+    recent.unshift({ id, path: p });
+    return { id, title: titleOf(p) };
+  },
+  recent_list: () => recent.map((r) => {
+    const missing = !fs.existsSync(path.join(r.path, "index.html"));
+    return { id: r.id, path: r.path, title: missing ? path.basename(r.path) : titleOf(r.path), description: null, author: null, date: null, thumbnail: null, missing, last_opened_ms: 0 };
+  }),
+  recent_remove: ({ id }) => {
+    const at = recent.findIndex((r) => r.id === id);
+    if (at < 0) throw { code: "recent.not_found", params: {} };
+    recent.splice(at, 1);
+    return null;
+  },
   app_get_language: () => prefs.language,
   app_set_language: ({ language }) => { prefs.language = language; return null; },
   __reset_prefs: () => { prefs.language = null; return null; },
@@ -74,7 +107,6 @@ const api = {
   ai_clear_key: ({ provider }) => { state.keys.delete(provider); return null; },
   ai_test: () => "Terhubung (mock)",
   ai_has_key: ({ provider }) => state.keys.has(provider),
-  list_presentations: () => [{ id: "belajar-variabel", title: "Belajar Variabel", description: null, author: null, date: null, thumbnail: null }],
   ai_list_models: () => ["kilo-auto/free"],
   state_load: () => ({}),
   state_set: () => null,

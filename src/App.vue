@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import SettingsModal from "./components/SettingsModal.vue";
+import RecentMenu from "./components/RecentMenu.vue";
 import { useSettingsModal } from "./composables/useSettingsModal";
 
 const { t } = useI18n();
@@ -30,6 +31,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     <!-- Target Teleport untuk judul/aksi tiap halaman; selalu ada di DOM (v-show). -->
     <div v-show="showBar" class="titlebar" :class="{ mac: isMac }" data-tauri-drag-region>
       <button v-if="canBack" class="tb-back" :title="t('common.backToList')" @click="router.push({ name: 'home' })">{{ t("common.list") }}</button>
+      <RecentMenu v-if="canBack" />
       <div id="tb-title" class="tb-title" data-tauri-drag-region></div>
       <div id="tb-actions" class="tb-actions"></div>
       <span class="tb-sep" aria-hidden="true" />
@@ -41,7 +43,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </button>
     </div>
     <div class="content">
-      <RouterView />
+      <!-- key = id deck: pindah deck membuat Studio dimuat ulang bersih (state, watcher, thread). -->
+      <RouterView v-slot="{ Component }">
+        <component :is="Component" :key="String(route.params.id ?? route.name)" />
+      </RouterView>
     </div>
     <SettingsModal v-if="settings.open.value" />
   </div>

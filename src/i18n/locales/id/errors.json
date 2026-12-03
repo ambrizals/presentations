@@ -41,9 +41,8 @@
     "nothingToRedo": "Tidak ada yang bisa diulang.",
     "changeFailed": "Gagal mengubah: {error}"
   },
-  "library": {
-    "missing": "Folder presentasi tidak ditemukan.",
-    "not_set": "Folder library belum dipilih."
+  "recent": {
+    "not_found": "Presentasi itu tidak ada di riwayat."
   },
   "deck": {
     "invalid_id": "ID presentasi tidak valid.",
@@ -58,7 +57,8 @@
     "asset_rejected": "Path aset ditolak: {path}",
     "asset_too_large": "Aset terlalu besar: {path}",
     "asset_invalid": "Path aset tidak valid.",
-    "not_a_deck": "Bukan folder presentasi."
+    "not_a_deck": "Bukan folder presentasi.",
+    "parent_missing": "Lokasi yang dipilih tidak ditemukan."
   },
   "media": {
     "not_found": "Berkas tidak ditemukan.",

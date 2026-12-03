@@ -15,7 +15,7 @@ Requirements: Google Chrome (set `CHROME_PATH` if it is not in the default locat
 | File | Purpose |
 |---|---|
 | `run-all.mjs` | The runner: starts Vite and the mock server if needed, runs each `scenario-*.mjs` in its own process, summarizes `PASS`/`FAIL`/`ERROR` lines, exits non-zero on failure. |
-| `server.mjs` | The mock backend on port 8099: `POST /__api/<command>` emulates the Tauri commands (in-memory data; a temp copy of `examples/belajar-variabel`), and `GET /<id>/<file>[?mode=edit\|thumb]` emulates `slide://` using the **real** bridge/editor/thumb scripts read from `src-tauri/src/protocol.rs` and `editor.js`. Test-only commands: `__reset`, `__reset_prefs`, `__reset_deck`, `__set`, `__get`. |
+| `server.mjs` | The mock backend on port 8099: `POST /__api/<command>` emulates the Tauri commands (in-memory data and history; temp copies of `examples/belajar-variabel` and `examples/kedua`), and `GET /<id>/<file>[?mode=edit\|thumb]` emulates `slide://` using the **real** bridge/editor/thumb scripts read from `src-tauri/src/protocol.rs` and `editor.js`. Test-only commands: `__lib`, `__reset`, `__reset_prefs`, `__reset_deck`, `__set`, `__get`. |
 | `cdp.mjs` | A minimal Chrome DevTools Protocol driver (Node's built-in `WebSocket`): `launch()` returns helpers (`eval`, `click`, `key`, `insertText`, `shot`, `logs`), and the exported `MOCK` script fakes `window.__TAURI_INTERNALS__` (records every `invoke` in `window.__calls`, answers dialogs with the pressed label, simulates the `ai_generate` channel). |
 | `helpers.mjs` | Shared by scenarios: `api()` (call the mock server), `dir` (screenshot folder), `deckFile()` (read the `index.html` the app wrote); resets the mock state at import and **starts in Indonesian**, because most scenarios use Indonesian labels as selectors. `scenario-language.mjs` clears the saved language itself to test system-language detection. |
 | `scenario-editor.mjs` | Visual editor: selection, style/font/color/alignment/animation changes reach the source, direct text editing, undo, theme, insert, slide add/duplicate/delete, View mode. |
@@ -23,6 +23,7 @@ Requirements: Google Chrome (set `CHROME_PATH` if it is not in the default locat
 | `scenario-settings.mjs` | The settings modal on Home and Studio: contents, Esc, shortcut, saving provider updates the chat pickers, "Set up AI" banner. |
 | `scenario-language.mjs` | Language: system detection (`id-ID`, `fr-FR`), switching, persistence, no raw translation keys on screen, both languages in the Studio. |
 | `scenario-threads.mjs` | Conversations: create/switch/rename/delete, context meter, manual and automatic compaction, undo compaction, failure fallback, persistence. |
+| `scenario-recent.mjs` | Deck history: open a folder from anywhere (`deck_open`), missing folders, switching decks from the Studio "Recent" menu without going Home, remove from history (with confirmation), create requires a location. |
 | `scenario-dialogs.mjs` | Native confirmations: cancelling deletes nothing, confirming deletes exactly one (slides, conversations, viewer data reset). |
 
 ## Writing a scenario

@@ -2,12 +2,12 @@
 //! HTTP dilakukan dari Rust agar API key tidak pernah masuk ke webview.
 
 use crate::deck::{self, AssetFile};
+use crate::recent::Decks;
 use crate::error::{AppError, AppResult};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -365,11 +365,11 @@ pub struct Applied {
 }
 
 /// Validasi, simpan aset, lalu tulis index.html (dengan snapshot). Gagal = tidak ada perubahan pada index.html.
-pub fn apply_reply(root: &Path, id: &str, reply: Reply, stop: Option<&str>) -> AppResult<Applied> {
+pub fn apply_reply(decks: &Decks, id: &str, reply: Reply, stop: Option<&str>) -> AppResult<Applied> {
     validate_html(&reply, stop)?;
-    let assets = deck::write_assets(root, id, &reply.files)?;
+    let assets = deck::write_assets(decks, id, &reply.files)?;
     let html = reply.html.unwrap_or_default();
-    deck::write(root, id, &html, "ai")?;
+    deck::write(decks, id, &html, "ai")?;
     Ok(Applied { html, assets })
 }
 
@@ -880,20 +880,21 @@ mod tests {
     #[test]
     fn apply_reply_writes_html_and_assets_but_rejects_bad_paths() {
         let root = tempdir().unwrap();
-        let id = deck::create(root.path(), "Uji", "en").unwrap();
+        let decks = Decks::default();
+        let id = deck::create_registered(&decks, root.path(), "Uji", "en");
         let ok = parse_reply(&format!("x\n```html\n{HTML}\n```\n```file:assets/z.svg\n<svg/>\n```"));
-        let applied = apply_reply(root.path(), &id, ok, Some("end_turn")).unwrap();
+        let applied = apply_reply(&decks, &id, ok, Some("end_turn")).unwrap();
         assert_eq!(applied.assets, vec!["assets/z.svg"]);
-        assert!(deck::read(root.path(), &id).unwrap().html.contains("section"));
-        assert!(root.path().join(&id).join("assets/z.svg").is_file());
-        assert_eq!(deck::history(root.path(), &id).unwrap().len(), 1);
+        assert!(deck::read(&decks, &id).unwrap().html.contains("section"));
+        assert!(deck::deck_dir(&decks, &id).unwrap().join("assets/z.svg").is_file());
+        assert_eq!(deck::history(&decks, &id).unwrap().len(), 1);
 
-        let before = deck::read(root.path(), &id).unwrap().html;
+        let before = deck::read(&decks, &id).unwrap().html;
         let evil = parse_reply(&format!("```html\n{HTML} <!--2-->\n```\n```file:../../x.svg\n<svg/>\n```"));
-        assert!(apply_reply(root.path(), &id, evil, None).is_err());
+        assert!(apply_reply(&decks, &id, evil, None).is_err());
         let exe = parse_reply(&format!("```html\n{HTML} <!--3-->\n```\n```file:assets/run.exe\nx\n```"));
-        assert!(apply_reply(root.path(), &id, exe, None).is_err());
-        assert_eq!(deck::read(root.path(), &id).unwrap().html, before);
+        assert!(apply_reply(&decks, &id, exe, None).is_err());
+        assert_eq!(deck::read(&decks, &id).unwrap().html, before);
     }
 
     #[test]
@@ -948,8 +949,9 @@ mod tests {
             .normalized()
             .unwrap();
         let root = tempdir().unwrap();
-        let id = deck::create(root.path(), "Uji Live", "en").unwrap();
-        let current = deck::read(root.path(), &id).unwrap().html;
+        let decks = Decks::default();
+        let id = deck::create_registered(&decks, root.path(), "Uji Live", "en");
+        let current = deck::read(&decks, &id).unwrap().html;
         let msgs = build_messages(&[], "Buat presentasi 3 slide singkat tentang kucing untuk anak-anak.", &current, Mode::Edit, None);
         let mut chars = 0usize;
         let (text, stop) = tauri::async_runtime::block_on(stream_chat(&settings, &system_prompt("en"), &msgs, |t| chars += t.len()))
@@ -957,7 +959,7 @@ mod tests {
         println!("stop={stop:?} chars={chars} total={}", text.len());
         let reply = parse_reply(&text);
         println!("explanation: {}", reply.explanation);
-        let applied = apply_reply(root.path(), &id, reply, stop.as_deref());
+        let applied = apply_reply(&decks, &id, reply, stop.as_deref());
         println!("apply: {:?}", applied.as_ref().map(|a| (a.html.len(), a.assets.clone())));
         applied.expect("apply");
     }
@@ -1096,8 +1098,9 @@ mod tests {
             .normalized()
             .unwrap();
         let root = tempdir().unwrap();
-        let id = deck::create(root.path(), "Uji Intent", "en").unwrap();
-        let html = deck::read(root.path(), &id).unwrap().html;
+        let decks = Decks::default();
+        let id = deck::create_registered(&decks, root.path(), "Uji Intent", "en");
+        let html = deck::read(&decks, &id).unwrap().html;
         for (prompt, mode, want_change) in [
             ("Slide pertama isinya apa saja?", Mode::Edit, false),
             ("Bagaimana kalau tema warnanya dibuat lebih ceria?", Mode::Edit, false),

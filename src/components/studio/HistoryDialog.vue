@@ -61,7 +61,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: grid; gap: 6px; }
+ul { list-style: none; margin: 0; padding: 0 12px 0 0; max-height: 50vh; overflow-y: auto; scrollbar-gutter: stable; display: grid; gap: 6px; }
 li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 small, .muted { color: var(--muted); font-size: 12px; }
 .muted { margin: 0; }

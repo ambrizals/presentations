@@ -15,7 +15,7 @@ Read this before changing code. The hard rules are repeated in `AGENTS.md`.
 
 ## Frontend
 
-- Vue 3 `<script setup lang="ts">`, no Pinia. Shared state = module-level refs in a composable (`useLibrary`, `useAiConfig`, `useSettingsModal`).
+- Vue 3 `<script setup lang="ts">`, no Pinia. Shared state = module-level refs in a composable (`useRecent`, `useAiConfig`, `useSettingsModal`).
 - Do not name a local variable `t` where you also use the translation function (`const { t } = useI18n()`); this shadowing bug has happened. Use `th`, `tv`, `meta`, …
 - Teleported popovers (`MenuSelect`, `ModelPicker`, `ThreadMenu`, `ContextMeter`) render into `body` with `position: fixed` computed by `src/lib/floating.ts`, so they are never clipped by panel `overflow: hidden`.
 - Cross-origin iframes swallow pointer events: while dragging a splitter, `StudioView` adds a `dragging` class that disables iframe pointer events.

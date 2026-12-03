@@ -1,3 +1,4 @@
+use crate::recent::Decks;
 use percent_encoding::percent_decode_str;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -84,7 +85,7 @@ pub enum ResolveError {
     NotFound,
 }
 
-/// Petakan path URL (`/<id>/<file...>`) ke file nyata di dalam `root`.
+/// Petakan path berkas di dalam deck (`<file...>`, tanpa id) ke file nyata di dalam folder deck `root`.
 /// Menolak segmen `..`, path absolut, dan symlink yang keluar dari `root`.
 pub fn resolve(root: &Path, url_path: &str) -> Result<PathBuf, ResolveError> {
     let decoded = percent_decode_str(url_path)
@@ -179,11 +180,20 @@ fn response_with(status: u16, mime: &str, body: Vec<u8>, extra: &[(&str, String)
     b.body(body).unwrap()
 }
 
-pub fn handle(root: Option<PathBuf>, url_path: &str, query: Option<&str>, range: Option<&str>) -> http::Response<Vec<u8>> {
-    let Some(root) = root else {
-        return response(404, "text/plain", b"library not set".to_vec());
+/// Pecah `/<id>/<file...>` menjadi `(id, file)`; `id` diambil sebelum decoding agar `%2F` tidak bisa memindahkan batasnya.
+pub fn split_deck_path(url_path: &str) -> Option<(&str, &str)> {
+    let (id, file) = url_path.trim_start_matches('/').split_once('/')?;
+    if id.is_empty() || file.is_empty() { None } else { Some((id, file)) }
+}
+
+pub fn handle(decks: &Decks, url_path: &str, query: Option<&str>, range: Option<&str>) -> http::Response<Vec<u8>> {
+    let Some((id, file_path)) = split_deck_path(url_path) else {
+        return response(404, "text/plain", b"not found".to_vec());
     };
-    match resolve(&root, url_path) {
+    let Some(root) = decks.get(id) else {
+        return response(404, "text/plain", b"deck not found".to_vec());
+    };
+    match resolve(&root, file_path) {
         Err(ResolveError::Forbidden) => response(403, "text/plain", b"forbidden".to_vec()),
         Err(ResolveError::NotFound) => response(404, "text/plain", b"not found".to_vec()),
         Ok(file) => {
@@ -233,28 +243,58 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn serves_inside_root_and_blocks_traversal() {
+    fn serves_inside_deck_and_blocks_traversal() {
         let tmp = tempdir().unwrap();
-        let root = tmp.path().join("lib");
-        fs::create_dir_all(root.join("deck")).unwrap();
-        fs::write(root.join("deck/index.html"), "<body></body>").unwrap();
+        let root = tmp.path().join("deck");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("index.html"), "<body></body>").unwrap();
         fs::write(tmp.path().join("secret.txt"), "s").unwrap();
 
-        assert!(resolve(&root, "/deck/index.html").is_ok());
-        assert_eq!(resolve(&root, "/deck/../../secret.txt"), Err(ResolveError::Forbidden));
-        assert_eq!(resolve(&root, "/deck/%2e%2e/%2e%2e/secret.txt"), Err(ResolveError::Forbidden));
-        assert_eq!(resolve(&root, "/deck/missing.css"), Err(ResolveError::NotFound));
+        assert!(resolve(&root, "/index.html").is_ok());
+        assert_eq!(resolve(&root, "/../secret.txt"), Err(ResolveError::Forbidden));
+        assert_eq!(resolve(&root, "/%2e%2e/secret.txt"), Err(ResolveError::Forbidden));
+        assert_eq!(resolve(&root, "/missing.css"), Err(ResolveError::NotFound));
     }
 
     #[cfg(unix)]
     #[test]
-    fn blocks_symlink_escaping_root() {
+    fn blocks_symlink_escaping_deck() {
         let tmp = tempdir().unwrap();
-        let root = tmp.path().join("lib");
-        fs::create_dir_all(root.join("deck")).unwrap();
+        let root = tmp.path().join("deck");
+        fs::create_dir_all(&root).unwrap();
         fs::write(tmp.path().join("secret.txt"), "s").unwrap();
-        std::os::unix::fs::symlink(tmp.path().join("secret.txt"), root.join("deck/link.txt")).unwrap();
-        assert_eq!(resolve(&root, "/deck/link.txt"), Err(ResolveError::Forbidden));
+        std::os::unix::fs::symlink(tmp.path().join("secret.txt"), root.join("link.txt")).unwrap();
+        assert_eq!(resolve(&root, "/link.txt"), Err(ResolveError::Forbidden));
+    }
+
+    #[test]
+    fn url_is_split_into_id_and_file() {
+        assert_eq!(split_deck_path("/abc123/index.html"), Some(("abc123", "index.html")));
+        assert_eq!(split_deck_path("/abc/assets/a.png"), Some(("abc", "assets/a.png")));
+        assert_eq!(split_deck_path("/abc"), None);
+        assert_eq!(split_deck_path("/abc/"), None);
+        assert_eq!(split_deck_path("/"), None);
+    }
+
+    /// Deck terdaftar di folder sembarang; kembalikan `(tmp, decks, id)`.
+    fn registered_deck(index: &str) -> (tempfile::TempDir, Decks, String) {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path().join("any-name");
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        fs::write(dir.join("index.html"), index).unwrap();
+        let decks = Decks::default();
+        let (id, _) = decks.register(&dir).unwrap();
+        (tmp, decks, id)
+    }
+
+    #[test]
+    fn unknown_decks_and_bad_urls_are_404() {
+        let (_tmp, decks, id) = registered_deck("<body></body>");
+        assert_eq!(handle(&decks, "/nope/index.html", None, None).status(), 404);
+        assert_eq!(handle(&decks, "/any-name/index.html", None, None).status(), 404, "nama folder bukan id");
+        assert_eq!(handle(&decks, &format!("/{id}"), None, None).status(), 404);
+        assert_eq!(handle(&decks, &format!("/{id}/../x"), None, None).status(), 403);
+        assert_eq!(handle(&decks, &format!("/{id}/index.html"), None, None).status(), 200);
     }
 
     #[test]
@@ -288,11 +328,10 @@ mod tests {
 
     #[test]
     fn serves_partial_content_with_range_and_full_otherwise() {
-        let tmp = tempdir().unwrap();
-        let root = tmp.path().join("lib");
-        fs::create_dir_all(root.join("deck/assets")).unwrap();
-        fs::write(root.join("deck/assets/v.mp4"), b"0123456789").unwrap();
-        let get = |r: Option<&str>| handle(Some(root.clone()), "/deck/assets/v.mp4", None, r);
+        let (tmp, decks, id) = registered_deck("<body></body>");
+        fs::write(tmp.path().join("any-name/assets/v.mp4"), b"0123456789").unwrap();
+        let url = format!("/{id}/assets/v.mp4");
+        let get = |r: Option<&str>| handle(&decks, &url, None, r);
         let full = get(None);
         assert_eq!(full.status(), 200);
         assert_eq!(full.body().as_slice(), b"0123456789");
@@ -342,11 +381,9 @@ mod tests {
 
     #[test]
     fn handle_serves_variants_by_query() {
-        let tmp = tempdir().unwrap();
-        let root = tmp.path().join("lib");
-        fs::create_dir_all(root.join("deck")).unwrap();
-        fs::write(root.join("deck/index.html"), "<html><head></head><body>x</body></html>").unwrap();
-        let body = |q: Option<&str>| String::from_utf8(handle(Some(root.clone()), "/deck/index.html", q, None).into_body()).unwrap();
+        let (_tmp, decks, id) = registered_deck("<html><head></head><body>x</body></html>");
+        let url = format!("/{id}/index.html");
+        let body = |q: Option<&str>| String::from_utf8(handle(&decks, &url, q, None).into_body()).unwrap();
         assert!(!body(None).contains("__deckEditor"));
         assert!(body(Some("mode=edit")).contains("__deckEditor"));
         assert!(body(Some("mode=thumb")).contains("pointer-events:none"));

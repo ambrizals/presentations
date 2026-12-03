@@ -1,7 +1,8 @@
-//! Operasi file untuk satu presentasi (folder di dalam library): baca, tulis atomik,
-//! snapshot riwayat, aset dari AI, buat baru, hapus.
+//! Operasi file untuk satu presentasi (satu folder di lokasi mana pun): baca, tulis atomik,
+//! snapshot riwayat, aset dari AI, buat baru. `id` dipetakan ke folder lewat `Decks`.
 
 use crate::error::{AppError, AppResult};
+use crate::recent::Decks;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -44,23 +45,15 @@ fn now_ms() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
-/// id harus satu komponen nama folder biasa (bukan tersembunyi, bukan path).
-pub fn validate_id(id: &str) -> AppResult<()> {
-    let mut comps = Path::new(id).components();
-    let ok = matches!(comps.next(), Some(Component::Normal(_))) && comps.next().is_none();
-    if !ok || id.starts_with('.') || id.contains(['/', '\\', '\0']) || id.len() > 255 {
-        return Err(AppError::new("deck.invalid_id"));
-    }
-    Ok(())
-}
-
-/// Folder deck yang sudah dikanonikalkan dan dipastikan berada di dalam `root`.
-pub fn deck_dir(root: &Path, id: &str) -> AppResult<PathBuf> {
-    validate_id(id)?;
-    let root = root.canonicalize().map_err(|_| AppError::new("library.missing"))?;
-    let dir = root.join(id).canonicalize().map_err(|_| AppError::new("deck.not_found"))?;
-    if !dir.starts_with(&root) || !dir.is_dir() {
-        return Err(AppError::new("deck.not_found"));
+/// Folder deck untuk `id`: harus terdaftar di `Decks`, masih ada, dan masih berisi `index.html`.
+/// Path dikanonikalkan di sini; `id` dari webview tidak pernah menjadi bagian path.
+pub fn deck_dir(decks: &Decks, id: &str) -> AppResult<PathBuf> {
+    let registered = decks.get(id).ok_or_else(|| AppError::new("deck.not_found"))?;
+    let dir = registered
+        .canonicalize()
+        .map_err(|_| AppError::new("deck.not_found").with("path", registered.display()))?;
+    if !dir.is_dir() || !dir.join("index.html").is_file() {
+        return Err(AppError::new("deck.not_found").with("path", dir.display()));
     }
     Ok(dir)
 }
@@ -143,16 +136,16 @@ fn localize_meta(lang: &str) -> serde_json::Value {
     meta
 }
 
-pub fn create(root: &Path, title: &str, lang: &str) -> AppResult<String> {
+/// Buat deck baru di dalam folder `parent` (dipilih pengguna). Mengembalikan folder deck baru.
+pub fn create(parent: &Path, title: &str, lang: &str) -> AppResult<PathBuf> {
     let title = title.trim();
     if title.is_empty() || title.len() > 200 {
         return Err(AppError::new("deck.title_empty"));
     }
-    if !root.is_dir() {
-        return Err(AppError::new("library.missing"));
+    if !parent.is_dir() {
+        return Err(AppError::new("deck.parent_missing").with("path", parent.display()));
     }
-    let id = unique_id(root, title);
-    let dir = root.join(&id);
+    let dir = parent.join(unique_id(parent, title));
     fs::create_dir_all(dir.join("assets")).map_err(AppError::io)?;
     let escaped = title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let html = replace_title(&localize_html(TEMPLATE_HTML, lang), &escaped);
@@ -160,7 +153,7 @@ pub fn create(root: &Path, title: &str, lang: &str) -> AppResult<String> {
     let mut meta = localize_meta(lang);
     meta["title"] = serde_json::Value::String(title.to_string());
     atomic_write(&dir.join("meta.json"), serde_json::to_string_pretty(&meta).unwrap().as_bytes())?;
-    Ok(id)
+    Ok(dir)
 }
 
 fn replace_title(html: &str, title: &str) -> String {
@@ -173,8 +166,8 @@ fn replace_title(html: &str, title: &str) -> String {
     html.to_string()
 }
 
-pub fn read(root: &Path, id: &str) -> AppResult<DeckData> {
-    let dir = deck_dir(root, id)?;
+pub fn read(decks: &Decks, id: &str) -> AppResult<DeckData> {
+    let dir = deck_dir(decks, id)?;
     let html = fs::read_to_string(dir.join("index.html")).map_err(|_| AppError::new("deck.index_missing"))?;
     let meta = fs::read_to_string(dir.join("meta.json")).unwrap_or_else(|_| "{}".into());
     Ok(DeckData { html, meta })
@@ -187,8 +180,8 @@ fn parse_snapshot(name: &str) -> Option<Snapshot> {
 }
 
 /// Riwayat terbaru lebih dulu.
-pub fn history(root: &Path, id: &str) -> AppResult<Vec<Snapshot>> {
-    let dir = deck_dir(root, id)?.join(HISTORY_DIR);
+pub fn history(decks: &Decks, id: &str) -> AppResult<Vec<Snapshot>> {
+    let dir = deck_dir(decks, id)?.join(HISTORY_DIR);
     let mut list: Vec<Snapshot> = match fs::read_dir(&dir) {
         Ok(rd) => rd
             .filter_map(|e| e.ok())
@@ -238,12 +231,12 @@ fn clean_source(source: &str) -> AppResult<&str> {
 }
 
 /// Tulis `index.html`. Isi sebelumnya disnapshot (kecuali tidak berubah).
-pub fn write(root: &Path, id: &str, html: &str, source: &str) -> AppResult<()> {
+pub fn write(decks: &Decks, id: &str, html: &str, source: &str) -> AppResult<()> {
     let source = clean_source(source)?;
     if html.len() > MAX_HTML_BYTES {
         return Err(AppError::new("deck.too_large"));
     }
-    let dir = deck_dir(root, id)?;
+    let dir = deck_dir(decks, id)?;
     let index = dir.join("index.html");
     if let Ok(current) = fs::read_to_string(&index) {
         if current == html {
@@ -254,25 +247,25 @@ pub fn write(root: &Path, id: &str, html: &str, source: &str) -> AppResult<()> {
     atomic_write(&index, html.as_bytes())
 }
 
-pub fn restore(root: &Path, id: &str, name: &str) -> AppResult<String> {
+pub fn restore(decks: &Decks, id: &str, name: &str) -> AppResult<String> {
     if parse_snapshot(name).is_none() || name.contains(['/', '\\']) {
         return Err(AppError::new("deck.snapshot_invalid"));
     }
-    let dir = deck_dir(root, id)?;
+    let dir = deck_dir(decks, id)?;
     let html = fs::read_to_string(dir.join(HISTORY_DIR).join(name)).map_err(|_| AppError::new("deck.snapshot_missing"))?;
-    write(root, id, &html, "restore")?;
+    write(decks, id, &html, "restore")?;
     Ok(html)
 }
 
-pub fn update_meta(root: &Path, id: &str, meta: &str) -> AppResult<()> {
+pub fn update_meta(decks: &Decks, id: &str, meta: &str) -> AppResult<()> {
     serde_json::from_str::<serde_json::Value>(meta).map_err(|e| AppError::new("deck.meta_invalid").with("detail", e))?;
-    let dir = deck_dir(root, id)?;
+    let dir = deck_dir(decks, id)?;
     atomic_write(&dir.join("meta.json"), meta.as_bytes())
 }
 
 /// Simpan aset dari AI. Hanya `assets/<...>` dengan ekstensi allowlist dan ukuran terbatas.
-pub fn write_assets(root: &Path, id: &str, files: &[AssetFile]) -> AppResult<Vec<String>> {
-    let dir = deck_dir(root, id)?;
+pub fn write_assets(decks: &Decks, id: &str, files: &[AssetFile]) -> AppResult<Vec<String>> {
+    let dir = deck_dir(decks, id)?;
     let mut written = Vec::new();
     for f in files {
         let rel = Path::new(&f.path);
@@ -326,12 +319,12 @@ fn sanitize_stem(stem: &str) -> String {
 }
 
 /// Salin berkas media pilihan pengguna ke `assets/` presentasi. Mengembalikan path relatif (`assets/<nama>`).
-pub fn import_asset(root: &Path, id: &str, source: &Path) -> AppResult<String> {
-    import_asset_limited(root, id, source, MAX_MEDIA_BYTES)
+pub fn import_asset(decks: &Decks, id: &str, source: &Path) -> AppResult<String> {
+    import_asset_limited(decks, id, source, MAX_MEDIA_BYTES)
 }
 
-fn import_asset_limited(root: &Path, id: &str, source: &Path, limit: u64) -> AppResult<String> {
-    let dir = deck_dir(root, id)?;
+fn import_asset_limited(decks: &Decks, id: &str, source: &Path, limit: u64) -> AppResult<String> {
+    let dir = deck_dir(decks, id)?;
     let meta = fs::symlink_metadata(source).map_err(|_| AppError::new("media.not_found"))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(AppError::new("media.not_regular"));
@@ -374,15 +367,15 @@ const THREADS_DIR: &str = ".studio/threads";
 const MAX_THREAD_BYTES: usize = 1_000_000;
 
 /// Chat lama (satu berkas per deck). Hanya dibaca untuk migrasi ke thread; `None` bila tidak ada/kosong.
-pub fn chat_load(root: &Path, id: &str) -> AppResult<Option<String>> {
-    let dir = deck_dir(root, id)?;
+pub fn chat_load(decks: &Decks, id: &str) -> AppResult<Option<String>> {
+    let dir = deck_dir(decks, id)?;
     let text = fs::read_to_string(dir.join(CHAT_FILE)).ok();
     Ok(text.filter(|t| t.trim().len() > 2))
 }
 
 /// Pensiunkan chat lama setelah berhasil dimigrasikan (diganti nama, tidak dihapus).
-pub fn chat_retire_legacy(root: &Path, id: &str) -> AppResult<()> {
-    let dir = deck_dir(root, id)?;
+pub fn chat_retire_legacy(decks: &Decks, id: &str) -> AppResult<()> {
+    let dir = deck_dir(decks, id)?;
     let from = dir.join(CHAT_FILE);
     if from.is_file() {
         fs::rename(&from, dir.join(".studio/chat.json.migrated")).map_err(AppError::io)?;
@@ -395,8 +388,8 @@ pub fn valid_thread_id(t: &str) -> bool {
 }
 
 /// Folder thread di dalam deck. Menolak jika `.studio/threads` ternyata symlink keluar deck.
-fn threads_dir(root: &Path, id: &str, create: bool) -> AppResult<PathBuf> {
-    let dir = deck_dir(root, id)?;
+fn threads_dir(decks: &Decks, id: &str, create: bool) -> AppResult<PathBuf> {
+    let dir = deck_dir(decks, id)?;
     let td = dir.join(THREADS_DIR);
     if create {
         fs::create_dir_all(&td).map_err(AppError::io)?;
@@ -423,35 +416,35 @@ fn read_opt(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
 
-pub fn thread_index_load(root: &Path, id: &str) -> AppResult<Option<String>> {
-    Ok(read_opt(&threads_dir(root, id, false)?.join("index.json")))
+pub fn thread_index_load(decks: &Decks, id: &str) -> AppResult<Option<String>> {
+    Ok(read_opt(&threads_dir(decks, id, false)?.join("index.json")))
 }
 
-pub fn thread_index_save(root: &Path, id: &str, json: &str) -> AppResult<()> {
+pub fn thread_index_save(decks: &Decks, id: &str, json: &str) -> AppResult<()> {
     require_object(json, true)?;
-    atomic_write(&threads_dir(root, id, true)?.join("index.json"), json.as_bytes())
+    atomic_write(&threads_dir(decks, id, true)?.join("index.json"), json.as_bytes())
 }
 
-pub fn thread_load(root: &Path, id: &str, tid: &str) -> AppResult<Option<String>> {
+pub fn thread_load(decks: &Decks, id: &str, tid: &str) -> AppResult<Option<String>> {
     if !valid_thread_id(tid) {
         return Err(AppError::new("thread.invalid_id"));
     }
-    Ok(read_opt(&threads_dir(root, id, false)?.join(format!("{tid}.json"))))
+    Ok(read_opt(&threads_dir(decks, id, false)?.join(format!("{tid}.json"))))
 }
 
-pub fn thread_save(root: &Path, id: &str, tid: &str, json: &str) -> AppResult<()> {
+pub fn thread_save(decks: &Decks, id: &str, tid: &str, json: &str) -> AppResult<()> {
     if !valid_thread_id(tid) {
         return Err(AppError::new("thread.invalid_id"));
     }
     require_object(json, false)?;
-    atomic_write(&threads_dir(root, id, true)?.join(format!("{tid}.json")), json.as_bytes())
+    atomic_write(&threads_dir(decks, id, true)?.join(format!("{tid}.json")), json.as_bytes())
 }
 
-pub fn thread_delete(root: &Path, id: &str, tid: &str) -> AppResult<()> {
+pub fn thread_delete(decks: &Decks, id: &str, tid: &str) -> AppResult<()> {
     if !valid_thread_id(tid) {
         return Err(AppError::new("thread.invalid_id"));
     }
-    let file = threads_dir(root, id, false)?.join(format!("{tid}.json"));
+    let file = threads_dir(decks, id, false)?.join(format!("{tid}.json"));
     match fs::remove_file(file) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -459,13 +452,11 @@ pub fn thread_delete(root: &Path, id: &str, tid: &str) -> AppResult<()> {
     }
 }
 
-pub fn delete(root: &Path, id: &str) -> AppResult<()> {
-    let dir = deck_dir(root, id)?;
-    // Hanya folder yang memang presentasi.
-    if !dir.join("index.html").is_file() {
-        return Err(AppError::new("deck.not_a_deck"));
-    }
-    fs::remove_dir_all(dir).map_err(|e| AppError::new("io.delete_failed").with("detail", e))
+/// Hanya untuk tes: buat deck di `parent` lalu daftarkan; mengembalikan id.
+#[cfg(test)]
+pub fn create_registered(decks: &Decks, parent: &Path, title: &str, lang: &str) -> String {
+    let dir = create(parent, title, lang).unwrap();
+    decks.register(&dir).unwrap().0
 }
 
 #[cfg(test)]
@@ -473,16 +464,8 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
-    fn deck(root: &Path) -> String {
-        create(root, "Tata Surya!", "en").unwrap()
-    }
-
-    #[test]
-    fn id_validation_rejects_paths_and_hidden() {
-        for bad in ["", "..", ".", "a/b", "../x", ".studio", "a\\b", "/abs"] {
-            assert!(validate_id(bad).is_err(), "{bad}");
-        }
-        assert!(validate_id("tata-surya").is_ok());
+    fn deck(decks: &Decks, root: &Path) -> String {
+        create_registered(decks, root, "Tata Surya!", "en")
     }
 
     #[test]
@@ -490,21 +473,24 @@ mod tests {
         assert_eq!(slugify("  Tata Surya & Planet! "), "tata-surya-planet");
         assert_eq!(slugify("!!!"), "presentasi");
         let root = tempdir().unwrap();
-        assert_eq!(create(root.path(), "Halo", "en").unwrap(), "halo");
-        assert_eq!(create(root.path(), "Halo", "en").unwrap(), "halo-2");
-        assert_eq!(create(root.path(), "Halo", "en").unwrap(), "halo-3");
+        let name = |p: PathBuf| p.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name(create(root.path(), "Halo", "en").unwrap()), "halo");
+        assert_eq!(name(create(root.path(), "Halo", "en").unwrap()), "halo-2");
+        assert_eq!(name(create(root.path(), "Halo", "en").unwrap()), "halo-3");
+        assert_eq!(create(&root.path().join("missing"), "Halo", "en").unwrap_err().code, "deck.parent_missing");
     }
 
     #[test]
     fn create_localizes_placeholders_and_falls_back_to_english() {
         let root = tempdir().unwrap();
-        let id_deck = create(root.path(), "Halo", "id").unwrap();
-        let d = read(root.path(), &id_deck).unwrap();
+        let decks = Decks::default();
+        let id_deck = create_registered(&decks, root.path(), "Halo", "id");
+        let d = read(&decks, &id_deck).unwrap();
         assert!(d.html.contains("Poin Utama") && d.html.contains("Terima Kasih") && !d.html.contains("Key Points"));
         assert!(d.meta.contains("Nama Anda") && d.meta.contains("Halo"));
-        let en = read(root.path(), &create(root.path(), "Hello", "en").unwrap()).unwrap();
+        let en = read(&decks, &create_registered(&decks, root.path(), "Hello", "en")).unwrap();
         assert!(en.html.contains("Key Points") && en.meta.contains("Your name"));
-        let fr = read(root.path(), &create(root.path(), "Salut", "fr").unwrap()).unwrap();
+        let fr = read(&decks, &create_registered(&decks, root.path(), "Salut", "fr")).unwrap();
         assert!(fr.html.contains("Key Points"), "bahasa tak dikenal memakai Inggris");
     }
 
@@ -528,8 +514,9 @@ mod tests {
     #[test]
     fn create_uses_template_with_title() {
         let root = tempdir().unwrap();
-        let id = create(root.path(), "A <b> & B", "en").unwrap();
-        let d = read(root.path(), &id).unwrap();
+        let decks = Decks::default();
+        let id = create_registered(&decks, root.path(), "A <b> & B", "en");
+        let d = read(&decks, &id).unwrap();
         assert!(d.html.contains("<title>A &lt;b&gt; &amp; B</title>"));
         assert!(d.html.contains("class=\"slide"));
         assert!(d.meta.contains("A <b> & B"));
@@ -539,46 +526,49 @@ mod tests {
     #[test]
     fn write_snapshots_previous_and_skips_noop() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        let before = read(root.path(), &id).unwrap().html;
-        write(root.path(), &id, &before, "ai").unwrap();
-        assert!(history(root.path(), &id).unwrap().is_empty());
-        write(root.path(), &id, "<html>v2</html>", "ai").unwrap();
-        let h = history(root.path(), &id).unwrap();
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        let before = read(&decks, &id).unwrap().html;
+        write(&decks, &id, &before, "ai").unwrap();
+        assert!(history(&decks, &id).unwrap().is_empty());
+        write(&decks, &id, "<html>v2</html>", "ai").unwrap();
+        let h = history(&decks, &id).unwrap();
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].source, "ai");
-        assert_eq!(read(root.path(), &id).unwrap().html, "<html>v2</html>");
+        assert_eq!(read(&decks, &id).unwrap().html, "<html>v2</html>");
         // restore mengembalikan isi lama dan menyimpan versi saat ini ke riwayat
-        let html = restore(root.path(), &id, &h[0].name).unwrap();
+        let html = restore(&decks, &id, &h[0].name).unwrap();
         assert_eq!(html, before);
-        assert_eq!(history(root.path(), &id).unwrap().len(), 2);
-        assert!(write(root.path(), &id, "x", "evil").is_err());
+        assert_eq!(history(&decks, &id).unwrap().len(), 2);
+        assert!(write(&decks, &id, "x", "evil").is_err());
     }
 
     #[test]
     fn manual_autosave_is_throttled_but_ai_is_not() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        write(root.path(), &id, "1", "manual").unwrap();
-        write(root.path(), &id, "2", "manual").unwrap();
-        write(root.path(), &id, "3", "manual").unwrap();
-        assert_eq!(history(root.path(), &id).unwrap().len(), 1);
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        write(&decks, &id, "1", "manual").unwrap();
+        write(&decks, &id, "2", "manual").unwrap();
+        write(&decks, &id, "3", "manual").unwrap();
+        assert_eq!(history(&decks, &id).unwrap().len(), 1);
         std::thread::sleep(std::time::Duration::from_millis(3));
-        write(root.path(), &id, "4", "ai").unwrap();
-        assert_eq!(history(root.path(), &id).unwrap().len(), 2);
+        write(&decks, &id, "4", "ai").unwrap();
+        assert_eq!(history(&decks, &id).unwrap().len(), 2);
     }
 
     #[test]
     fn history_is_capped() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        let hist = deck_dir(root.path(), &id).unwrap().join(HISTORY_DIR);
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        let hist = deck_dir(&decks, &id).unwrap().join(HISTORY_DIR);
         fs::create_dir_all(&hist).unwrap();
         for i in 0..40 {
             fs::write(hist.join(format!("{}-ai.html", 1000 + i)), "x").unwrap();
         }
-        write(root.path(), &id, "new", "ai").unwrap();
-        let h = history(root.path(), &id).unwrap();
+        write(&decks, &id, "new", "ai").unwrap();
+        let h = history(&decks, &id).unwrap();
         assert_eq!(h.len(), HISTORY_KEEP);
         assert!(h[0].ts > 1039); // yang terbaru dipertahankan
     }
@@ -586,40 +576,71 @@ mod tests {
     #[test]
     fn restore_rejects_bad_names() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        assert!(restore(root.path(), &id, "../../meta.json").is_err());
-        assert!(restore(root.path(), &id, "1-ai.html/../x").is_err());
-        assert!(restore(root.path(), &id, "999-ai.html").is_err());
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert!(restore(&decks, &id, "../../meta.json").is_err());
+        assert!(restore(&decks, &id, "1-ai.html/../x").is_err());
+        assert!(restore(&decks, &id, "999-ai.html").is_err());
     }
 
     #[test]
     fn assets_allowlist() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
         let f = |p: &str, c: &str| AssetFile { path: p.into(), content: c.into() };
-        assert!(write_assets(root.path(), &id, &[f("assets/a.svg", "<svg/>")]).is_ok());
-        assert!(write_assets(root.path(), &id, &[f("assets/sub/b.css", "a{}")]).is_ok());
+        assert!(write_assets(&decks, &id, &[f("assets/a.svg", "<svg/>")]).is_ok());
+        assert!(write_assets(&decks, &id, &[f("assets/sub/b.css", "a{}")]).is_ok());
         for bad in ["../x.svg", "assets/../../x.svg", "/etc/x.svg", "assets/run.exe", "index.svg", "assets/a.html", "assets", "other/a.svg"] {
-            assert!(write_assets(root.path(), &id, &[f(bad, "x")]).is_err(), "{bad}");
+            assert!(write_assets(&decks, &id, &[f(bad, "x")]).is_err(), "{bad}");
         }
         let big = "x".repeat(MAX_ASSET_BYTES + 1);
-        assert!(write_assets(root.path(), &id, &[f("assets/big.svg", &big)]).is_err());
+        assert!(write_assets(&decks, &id, &[f("assets/big.svg", &big)]).is_err());
     }
 
     #[cfg(unix)]
     #[test]
-    fn assets_and_ids_block_symlink_escape() {
+    fn assets_block_symlink_escape() {
         let root = tempdir().unwrap();
+        let decks = Decks::default();
         let outside = tempdir().unwrap();
-        let id = deck(root.path());
-        let dir = root.path().join(&id);
+        let id = deck(&decks, root.path());
+        let dir = deck_dir(&decks, &id).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.join("assets/out")).unwrap();
         let f = AssetFile { path: "assets/out/x.svg".into(), content: "x".into() };
-        assert!(write_assets(root.path(), &id, &[f]).is_err());
+        assert!(write_assets(&decks, &id, &[f]).is_err());
         assert!(!outside.path().join("x.svg").exists());
-        // deck yang berupa symlink ke luar library ditolak
-        std::os::unix::fs::symlink(outside.path(), root.path().join("evil")).unwrap();
-        assert!(deck_dir(root.path(), "evil").is_err());
+    }
+
+    #[test]
+    fn deck_dir_only_resolves_registered_ids_of_live_decks() {
+        let root = tempdir().unwrap();
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert!(deck_dir(&decks, &id).is_ok());
+        // id yang dikirim webview tidak pernah dianggap path
+        for bad in ["", "..", "../x", "/etc", "a/b", "unknown"] {
+            assert_eq!(deck_dir(&decks, bad).unwrap_err().code, "deck.not_found", "{bad}");
+        }
+        // folder dihapus atau index.html hilang -> tidak ditemukan
+        let dir = deck_dir(&decks, &id).unwrap();
+        fs::remove_file(dir.join("index.html")).unwrap();
+        assert!(deck_dir(&decks, &id).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(deck_dir(&decks, &id).is_err());
+    }
+
+    #[test]
+    fn decks_can_live_in_unrelated_folders() {
+        let a = tempdir().unwrap();
+        let b = tempdir().unwrap();
+        let decks = Decks::default();
+        let ia = create_registered(&decks, a.path(), "Sama", "en");
+        let ib = create_registered(&decks, b.path(), "Sama", "en");
+        assert_ne!(ia, ib, "folder bernama sama di lokasi berbeda harus punya id berbeda");
+        write(&decks, &ia, "<html>A</html>", "ai").unwrap();
+        assert_eq!(read(&decks, &ia).unwrap().html, "<html>A</html>");
+        assert!(read(&decks, &ib).unwrap().html.contains("class=\"slide"));
     }
 
     #[test]
@@ -629,81 +650,76 @@ mod tests {
         }
         assert!(valid_thread_id("t-1_a"));
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        assert!(thread_save(root.path(), &id, "../evil", "{}").is_err());
-        assert!(thread_load(root.path(), &id, "A").is_err());
-        assert!(thread_delete(root.path(), &id, "a/b").is_err());
-        assert!(thread_save(root.path(), "../x", "t1", "{}").is_err());
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert!(thread_save(&decks, &id, "../evil", "{}").is_err());
+        assert!(thread_load(&decks, &id, "A").is_err());
+        assert!(thread_delete(&decks, &id, "a/b").is_err());
+        assert!(thread_save(&decks, "../x", "t1", "{}").is_err());
     }
 
     #[test]
     fn thread_roundtrip_missing_and_delete() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        assert_eq!(thread_index_load(root.path(), &id).unwrap(), None);
-        assert_eq!(thread_load(root.path(), &id, "t1").unwrap(), None);
-        thread_index_save(root.path(), &id, r#"{"active":"t1","threads":[]}"#).unwrap();
-        thread_save(root.path(), &id, "t1", r#"{"id":"t1","items":[{"role":"user","text":"hi"}]}"#).unwrap();
-        assert!(thread_index_load(root.path(), &id).unwrap().unwrap().contains("active"));
-        assert!(thread_load(root.path(), &id, "t1").unwrap().unwrap().contains("hi"));
-        thread_delete(root.path(), &id, "t1").unwrap();
-        assert_eq!(thread_load(root.path(), &id, "t1").unwrap(), None);
-        thread_delete(root.path(), &id, "t1").unwrap(); // menghapus yang tidak ada = ok
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert_eq!(thread_index_load(&decks, &id).unwrap(), None);
+        assert_eq!(thread_load(&decks, &id, "t1").unwrap(), None);
+        thread_index_save(&decks, &id, r#"{"active":"t1","threads":[]}"#).unwrap();
+        thread_save(&decks, &id, "t1", r#"{"id":"t1","items":[{"role":"user","text":"hi"}]}"#).unwrap();
+        assert!(thread_index_load(&decks, &id).unwrap().unwrap().contains("active"));
+        assert!(thread_load(&decks, &id, "t1").unwrap().unwrap().contains("hi"));
+        thread_delete(&decks, &id, "t1").unwrap();
+        assert_eq!(thread_load(&decks, &id, "t1").unwrap(), None);
+        thread_delete(&decks, &id, "t1").unwrap(); // menghapus yang tidak ada = ok
         // tersembunyi: tidak memengaruhi daftar presentasi
-        assert!(crate::library::scan(root.path()).unwrap().iter().all(|p| p.id == id));
+        assert!(crate::library::scan(root.path()).unwrap().iter().all(|p| p.id != ".studio"));
     }
 
     #[test]
     fn thread_payloads_must_be_small_json_objects() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        assert!(thread_save(root.path(), &id, "t1", "[]").is_err());
-        assert!(thread_save(root.path(), &id, "t1", "not json").is_err());
-        assert!(thread_index_save(root.path(), &id, "5").is_err());
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert!(thread_save(&decks, &id, "t1", "[]").is_err());
+        assert!(thread_save(&decks, &id, "t1", "not json").is_err());
+        assert!(thread_index_save(&decks, &id, "5").is_err());
         let big = format!(r#"{{"x":"{}"}}"#, "a".repeat(MAX_THREAD_BYTES));
-        assert!(thread_save(root.path(), &id, "t1", &big).is_err());
-        assert_eq!(thread_load(root.path(), &id, "t1").unwrap(), None);
+        assert!(thread_save(&decks, &id, "t1", &big).is_err());
+        assert_eq!(thread_load(&decks, &id, "t1").unwrap(), None);
     }
 
     #[cfg(unix)]
     #[test]
     fn thread_folder_symlink_cannot_escape_the_deck() {
         let root = tempdir().unwrap();
+        let decks = Decks::default();
         let outside = tempdir().unwrap();
-        let id = deck(root.path());
-        let dir = root.path().join(&id);
+        let id = deck(&decks, root.path());
+        let dir = deck_dir(&decks, &id).unwrap();
         fs::create_dir_all(dir.join(".studio")).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.join(".studio/threads")).unwrap();
-        assert!(thread_save(root.path(), &id, "t1", "{}").is_err());
-        assert!(thread_index_save(root.path(), &id, "{}").is_err());
-        assert!(thread_load(root.path(), &id, "t1").is_err());
+        assert!(thread_save(&decks, &id, "t1", "{}").is_err());
+        assert!(thread_index_save(&decks, &id, "{}").is_err());
+        assert!(thread_load(&decks, &id, "t1").is_err());
         assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
     }
 
     #[test]
     fn legacy_chat_is_migrated_once() {
         let root = tempdir().unwrap();
-        let id = deck(root.path());
-        assert_eq!(chat_load(root.path(), &id).unwrap(), None);
-        let studio = root.path().join(&id).join(".studio");
+        let decks = Decks::default();
+        let id = deck(&decks, root.path());
+        assert_eq!(chat_load(&decks, &id).unwrap(), None);
+        let studio = deck_dir(&decks, &id).unwrap().join(".studio");
         fs::create_dir_all(&studio).unwrap();
         fs::write(studio.join("chat.json"), "[]").unwrap();
-        assert_eq!(chat_load(root.path(), &id).unwrap(), None); // kosong = tidak perlu migrasi
+        assert_eq!(chat_load(&decks, &id).unwrap(), None); // kosong = tidak perlu migrasi
         fs::write(studio.join("chat.json"), r#"[{"id":"a","role":"user","text":"halo"}]"#).unwrap();
-        assert!(chat_load(root.path(), &id).unwrap().unwrap().contains("halo"));
-        chat_retire_legacy(root.path(), &id).unwrap();
-        assert_eq!(chat_load(root.path(), &id).unwrap(), None);
+        assert!(chat_load(&decks, &id).unwrap().unwrap().contains("halo"));
+        chat_retire_legacy(&decks, &id).unwrap();
+        assert_eq!(chat_load(&decks, &id).unwrap(), None);
         assert!(studio.join("chat.json.migrated").is_file());
-        chat_retire_legacy(root.path(), &id).unwrap(); // idempoten
-    }
-
-    #[test]
-    fn delete_only_presentation_folders() {
-        let root = tempdir().unwrap();
-        let id = deck(root.path());
-        fs::create_dir(root.path().join("plain")).unwrap();
-        assert!(delete(root.path(), "plain").is_err());
-        assert!(delete(root.path(), &id).is_ok());
-        assert!(!root.path().join(&id).exists());
+        chat_retire_legacy(&decks, &id).unwrap(); // idempoten
     }
 }

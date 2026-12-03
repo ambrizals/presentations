@@ -2,7 +2,7 @@
 
 | File | Route | What it does |
 |---|---|---|
-| `HomeView.vue` | `/` | Library grid with search, "New presentation" dialog (title → `deck_create` with the UI language), refresh/open/change folder. Puts its actions in the title bar through `<Teleport to="#tb-actions">`. |
+| `HomeView.vue` | `/` | History grid with search, "Open folder…" (`deck_open`) and a "New presentation" dialog (title + location → `deck_create` with the UI language; the last location is remembered). Puts its actions in the title bar through `<Teleport to="#tb-actions">`. |
 | `StudioView.vue` | `/studio/:id` | The editor shell. Owns the per-deck composables (`useDeck`, `useThreads`, `useAiChat`, `useDeckEditor`), the layout (activity bar, side panel, preview, Design/code tabs, resizable splitters), slide/insert/media actions and keyboard shortcuts (undo/redo). |
 | `ViewerView.vue` | `/present/:id` | Fullscreen presenter: iframe on `slide://…`, auto-hiding controls, Esc to exit, "Reset data" with a native confirmation. Viewer state **is** persisted (`persist: true`). |
 

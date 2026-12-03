@@ -14,8 +14,8 @@ Reference: `docs/ipc-commands.md` (the table is checked by `tests/docs.test.ts`)
 3. **Wrap in `lib.rs`**:
    ```rust
    #[tauri::command]
-   fn deck_something(state: State<LibraryState>, id: String) -> AppResult<()> {
-       deck::something(&library_root(&state)?, &id)
+   fn deck_something(decks: State<Decks>, id: String) -> AppResult<()> {
+       deck::something(&decks, &id)
    }
    ```
    Register it in `tauri::generate_handler![ … ]`. Async commands for network work (`async fn`, return `AppResult`).

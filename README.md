@@ -8,7 +8,7 @@ Built with **Tauri v2** (Rust) + **Vue 3** + TypeScript. UI languages: **English
 
 ## Features
 
-- **Library**: pick a folder; every sub-folder with an `index.html` is a presentation.
+- **Any folder, with history**: open any folder that contains an `index.html` (a presentation is one folder), from anywhere on disk. Recently opened folders are listed on the Home screen and in a "Recent" menu in the Studio, so you can switch without closing anything.
 - **Presenter**: fullscreen, keyboard/click navigation, branching with `data-goto`, animations, local media, persisted state (quiz scores, choices).
 - **Studio**: AI chat (Ask or Edit mode, conversations per presentation, context compaction), live preview that refreshes on every change, slide thumbnails, visual inspector (font, size, color, alignment, theme variables, animations, images/video/audio), direct text editing, code editor (CodeMirror), version history and undo.
 - **AI providers**: Anthropic, Kilo Code, OpenAI, OpenRouter, Ollama (local) or any OpenAI-compatible endpoint. API keys are stored in the OS Keychain and never reach the webview.
@@ -22,7 +22,7 @@ pnpm install
 pnpm tauri dev          # run the desktop app
 ```
 
-1. Choose a folder (try `examples/`) as the library.
+1. **Open folder…** and pick a presentation folder (try `examples/belajar-variabel`), or create a new one.
 2. Open **Settings** (gear in the title bar, or Cmd/Ctrl+`,`) > **AI configuration**, pick a provider and model. Kilo Code's free models work without a key.
 3. **New presentation**, then describe what you want in the AI assistant.
 

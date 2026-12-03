@@ -4,7 +4,7 @@ Composables with module-level state (singletons) and per-deck composables create
 
 | File | Kind | What it does |
 |---|---|---|
-| `useLibrary.ts` | singleton | Library folder path, presentation list, choose/reveal folder. |
+| `useRecent.ts` | singleton | Deck history (`recent_list`): open a folder (`deck_open`), remove from history (with confirmation), reveal in the file manager, folder picker. |
 | `useAiConfig.ts` | singleton | Active AI provider/model, presets, model list, `needsSetup`; shared by the chat pickers and the settings modal. |
 | `useSettingsModal.ts` | singleton | Open state and active tab of the settings modal (`openSettings(tab)`). |
 | `useDeck.ts` | per deck | The `index.html`/`meta.json` buffer: load, debounced autosave (700 ms), conflict handling with external changes, in-memory undo/redo (`applyEdit`, with coalescing), `previewKey`/`savedKey` counters. |

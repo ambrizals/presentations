@@ -41,9 +41,8 @@
     "nothingToRedo": "Nothing to redo.",
     "changeFailed": "Could not apply the change: {error}"
   },
-  "library": {
-    "missing": "The presentations folder was not found.",
-    "not_set": "No presentations folder has been chosen yet."
+  "recent": {
+    "not_found": "That presentation is not in the history."
   },
   "deck": {
     "invalid_id": "Invalid presentation ID.",
@@ -58,7 +57,8 @@
     "asset_rejected": "Asset path rejected: {path}",
     "asset_too_large": "Asset too large: {path}",
     "asset_invalid": "Invalid asset path.",
-    "not_a_deck": "That folder is not a presentation."
+    "not_a_deck": "That folder is not a presentation.",
+    "parent_missing": "The selected location was not found."
   },
   "media": {
     "not_found": "File not found.",

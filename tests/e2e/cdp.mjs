@@ -56,7 +56,7 @@ export async function launch({ width = 1600, height = 950 } = {}) {
 export const MOCK = `(() => {
   let nextId = 1;
   window.__calls = [];
-  window.__mock = { reply: null, ask: true };
+  window.__mock = { reply: null, ask: true, pick: null };
   // Meniru plugin dialog Tauri: window.confirm menjadi fungsi async (mengembalikan Promise, bukan boolean).
   window.confirm = async (m) => { window.__calls.push({ cmd: 'window.confirm', args: { message: String(m) } }); return window.__mock.ask; };
   window.__TAURI_INTERNALS__ = {
@@ -75,6 +75,8 @@ export const MOCK = `(() => {
         const cancel = pair ? pair[1] : 'Cancel';
         return Promise.resolve(window.__mock.ask).then((v) => (v === true ? ok : cancel));
       }
+      // Dialog pilih folder: mengembalikan path yang diset skenario di window.__mock.pick (null = dibatalkan).
+      if (cmd === 'plugin:dialog|open') return window.__mock.pick;
       if (cmd.startsWith('plugin:')) return null;
       if (cmd === 'ai_generate') {
         const ch = args.onEvent;

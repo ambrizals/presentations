@@ -28,5 +28,5 @@ await api("__reset_deck");
 await api("app_set_language", { language: "id" });
 
 /** Library sementara di server (untuk membaca index.html yang ditulis aplikasi). */
-export const LIB = await api("get_library_path");
+export const LIB = await api("__lib");
 export const deckFile = (id = "belajar-variabel") => path.join(LIB, id, "index.html");

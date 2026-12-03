@@ -4,7 +4,7 @@ Guidance for AI coding tools working in this repository (works with Claude Code,
 
 ## What this project is
 
-**Presentation Studio**: a Tauri v2 (Rust) + Vue 3 + TypeScript desktop app to create, edit and present slide decks that are plain HTML folders. Features: library of decks, fullscreen presenter, AI chat that writes/edits `index.html`, live preview, visual inspector, code editor, conversations (threads) with context compaction, English/Indonesian UI. No server, no account.
+**Presentation Studio**: a Tauri v2 (Rust) + Vue 3 + TypeScript desktop app to create, edit and present slide decks that are plain HTML folders. Features: open any deck folder with a history of recent folders, fullscreen presenter, AI chat that writes/edits `index.html`, live preview, visual inspector, code editor, conversations (threads) with context compaction, English/Indonesian UI. No server, no account.
 
 ## Commands
 
@@ -28,7 +28,7 @@ Before you finish a change: `pnpm build`, `pnpm test`, and `cargo test` must pas
 | `src/composables` | State and logic (`useDeck`, `useDeckEditor`, `useAiChat`, `useThreads`, …) | `src/composables/README.md` |
 | `src/lib` | Pure helpers: source patching (`deckSource.ts`), validators (`styleProps.ts`), context budget, errors | `src/lib/README.md` |
 | `src/i18n` | `vue-i18n` setup + `locales/{en,id}/*.json` | `docs/i18n.md` |
-| `src-tauri/src` | Rust: `lib.rs` (commands), `deck`, `ai`, `protocol`, `library`, `state`, `watcher`, `error`, `editor.js` | `src-tauri/src/README.md`, `docs/ipc-commands.md` |
+| `src-tauri/src` | Rust: `lib.rs` (commands), `deck`, `ai`, `protocol`, `recent`, `library`, `state`, `watcher`, `error`, `editor.js` | `src-tauri/src/README.md`, `docs/ipc-commands.md` |
 | `template/` | Starter deck/engine + `AUTHORING.md` (embedded in the AI prompt) | `template/README.md` |
 | `tests/` | Repository-level tests and the e2e harness | `tests/README.md` |
 | `docs/` | `architecture.md`, `ipc-commands.md`, `editing-pipeline.md`, `security.md`, `i18n.md`, `conventions.md` | |

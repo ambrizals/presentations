@@ -13,12 +13,12 @@ Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) fo
 │                                  │                           │                     │
 │   ┌─ sandboxed <iframe> ─────────▼──────┐                    ▼                     │
 │   │ the deck: slide://…/index.html      │      ┌──── Rust (src-tauri/src) ───────┐ │
-│   │ + injected bridge (+ editor script) │◄─────│ protocol  deck  library  state  │ │
+│   │ + injected bridge (+ editor script) │◄─────│ protocol  deck  recent  state   │ │
 │   └─────────────────────────────────────┘ file │ ai  watcher  error  (lib.rs)    │ │
 │                                           reads └───────────────┬─────────────────┘ │
 └──────────────────────────────────────────────────────────────────┼─────────────────┘
                                                                     ▼
-                     library folder / <deck>/{index.html, meta.json, assets/, .studio/}
+                     any folder on disk / <deck>/{index.html, meta.json, assets/, .studio/}
                      app settings (settings.json, state.json) · OS Keychain (API keys)
 ```
 
@@ -26,23 +26,23 @@ Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) fo
 
 `<deck>/index.html` on disk is the only source of truth. The AI, the code editor, the visual editor and any external editor all end up writing that file; the preview always loads it from disk through the `slide://` protocol. Before an AI or restore write, the previous content is snapshotted to `<deck>/.studio/history/` (30 kept; rapid manual autosaves are throttled to one snapshot per 30 s).
 
-A deck is a folder in the library:
+A deck is **one folder anywhere on disk** (there is no library folder). Opening a folder adds it to the history; the Home screen lists that history:
 
 ```
-<library>/<deck-id>/
+<any-folder>/
   index.html       required; slides are <section class="slide"> inside <div id="stage">
   meta.json        optional (title, description, author, date, thumbnail)
   assets/          images, video, audio, svg, css, js
-  .studio/         app data, hidden from the library scan
+  .studio/         app data (history, conversations)
     history/       snapshots  <timestamp>-<ai|manual|restore>.html
     threads/       index.json + <tid>.json (chat sessions)
 ```
 
-App-wide data is in the Tauri store files `settings.json` (`library_path`, `ai`, `language`) and `state.json` (per-deck viewer state). API keys are in the OS Keychain only.
+App-wide data is in the Tauri store files `settings.json` (`recent_decks` = the deck history, `ai`, `language`; the old `library_path` is migrated into the history once and removed) and `state.json` (per-deck viewer state). API keys are in the OS Keychain only.
 
 ## The `slide://` protocol
 
-`src-tauri/src/protocol.rs` registers a custom scheme (`slide://localhost/<id>/<file>`, on Windows `http://slide.localhost/…`). It maps URL paths to files inside the library with a hard containment check (canonicalize + `starts_with(root)`, rejects `..`, `%2e%2e` and symlinks that escape), sets `Cache-Control: no-store`, and supports HTTP **Range** requests (needed for video/audio in WKWebView).
+`src-tauri/src/protocol.rs` registers a custom scheme (`slide://localhost/<id>/<file>`, on Windows `http://slide.localhost/…`). The first segment is an opaque deck **id** (a hash of the canonical folder path), looked up in the `recent::Decks` registry that Rust rebuilds from the history at startup; the rest is mapped to a file inside that deck folder with a hard containment check (canonicalize + `starts_with(deck)`, rejects `..`, `%2e%2e` and symlinks that escape), sets `Cache-Control: no-store`, and supports HTTP **Range** requests (needed for video/audio in WKWebView).
 
 `index.html` is rewritten on the fly: a bridge script is injected right after `<head>`. The `?mode=` query chooses what is injected:
 
@@ -72,8 +72,8 @@ Messages must be **plain objects**: `postMessage` cannot clone Vue reactive prox
 
 ## Frontend structure
 
-- **Views** (`src/views/`): `HomeView` (library grid), `StudioView` (the editor shell), `ViewerView` (fullscreen presenter). Routing is hash-based (`src/router.ts`).
-- **Composables** (`src/composables/`): state and logic without UI. Module-level singletons (`useLibrary`, `useAiConfig`, `useSettingsModal`) share state across components; per-deck composables (`useDeck`, `useDeckEditor`, `useThreads`, `useAiChat`) are created by `StudioView`.
+- **Views** (`src/views/`): `HomeView` (deck history grid, open folder, new presentation), `StudioView` (the editor shell), `ViewerView` (fullscreen presenter). Routing is hash-based (`src/router.ts`).
+- **Composables** (`src/composables/`): state and logic without UI. Module-level singletons (`useRecent`, `useAiConfig`, `useSettingsModal`) share state across components; per-deck composables (`useDeck`, `useDeckEditor`, `useThreads`, `useAiChat`) are created by `StudioView`.
 - **Lib** (`src/lib/`): framework-free helpers (source patching in `deckSource.ts`, validation in `styleProps.ts`, context budget in `context.ts`, …).
 - **i18n** (`src/i18n/`): `vue-i18n` with English as the source language; see [`i18n.md`](i18n.md).
 
@@ -81,7 +81,7 @@ Window chrome: the title bar is custom (`App.vue`); pages teleport their title a
 
 ## Backend structure
 
-`src-tauri/src/lib.rs` wires everything: plugins (dialog, store, opener), the `LibraryState`, the URI scheme and all commands ([`ipc-commands.md`](ipc-commands.md)). Modules: `library` (scan + metadata), `protocol` (slide scheme), `deck` (file operations, snapshots, assets, threads), `ai` (providers, streaming, prompts, compaction), `state` (viewer state merge), `watcher` (file watching), `error` (coded errors). Details in [`../src-tauri/src/README.md`](../src-tauri/src/README.md).
+`src-tauri/src/lib.rs` wires everything: plugins (dialog, store, opener), the `Decks` registry, the URI scheme and all commands ([`ipc-commands.md`](ipc-commands.md)). Modules: `recent` (history + id registry), `library` (deck metadata), `protocol` (slide scheme), `deck` (file operations, snapshots, assets, threads), `ai` (providers, streaming, prompts, compaction), `state` (viewer state merge), `watcher` (file watching), `error` (coded errors). Details in [`../src-tauri/src/README.md`](../src-tauri/src/README.md).
 
 ## AI flow
 

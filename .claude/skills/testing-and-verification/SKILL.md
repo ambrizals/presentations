@@ -32,7 +32,7 @@ All three must pass. `pnpm build` catches things tests do not (e.g. `Array.proto
 ## UI verification without a desktop window: the e2e harness
 
 `tests/e2e/` (see its `README.md`) runs the **real Vue app** (from `pnpm dev` on port 1420) in headless Chrome, with:
-- `server.mjs`: emulates the Rust side: `/__api/<command>` for the commands and the `slide://` protocol (same bridge/editor/thumb scripts as Rust, read from the sources) on port 8099, over a temp copy of an example deck.
+- `server.mjs`: emulates the Rust side: `/__api/<command>` for the commands and the `slide://` protocol (same bridge/editor/thumb scripts as Rust, read from the sources in `src-tauri/src/preview/`) on port 8099, over a temp copy of an example deck.
 - `cdp.mjs`: a small Chrome DevTools Protocol driver (Node's built-in `WebSocket`): launch, evaluate, click, screenshot, dialogs; plus the `MOCK` script that fakes `window.__TAURI_INTERNALS__` (records every `invoke` in `window.__calls`, mocks dialogs and the AI channel).
 - scenario files (`run-*.mjs`) that assert behaviour and take screenshots.
 

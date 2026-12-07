@@ -8,6 +8,8 @@
 
 ## Notes
 
+- Views only arrange organisms from [`../components/organisms/`](../components/organisms/README.md) (plus molecules/atoms when needed); see [`../components/README.md`](../components/README.md).
+- Import across folders with the `@/` alias (`@/lib/errors`); inside one folder use `./x`.
 - `StudioView.vue` is the integration point of most features; logic that can be tested without a window belongs in `composables/` or `lib/`, not here.
 - Studio state is persisted in the preview only in memory (`persist: false`), so testing a quiz in the Studio never pollutes the saved Viewer data.
 - All text comes from i18n. Dialog titles/labels are passed to `confirmAction` from translated strings.

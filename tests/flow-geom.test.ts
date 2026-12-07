@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { edgeGeometry, type Box } from "../src/lib/flowchart";
+import { edgeGeometry, type Box } from "@/lib/flowchart";
 
-const src = readFileSync(new URL("../src-tauri/src/flow-geom.js", import.meta.url), "utf8");
+const src = readFileSync(new URL("../src-tauri/src/preview/assets/flow-geom.js", import.meta.url), "utf8");
 const F = new Function(`${src}; return DeckFlow;`)() as { edge: (a: Box, b: Box) => ReturnType<typeof edgeGeometry> };
 
 const box = (left: number, top: number, width = 240, height = 100): Box => ({ left, top, width, height });

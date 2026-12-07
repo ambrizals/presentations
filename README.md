@@ -38,7 +38,7 @@ pnpm tauri build        # produce an installer/bundle
 | Path | What is there |
 |---|---|
 | [`src/`](src/README.md) | Vue frontend: views, components, composables, helpers, i18n. |
-| [`src-tauri/`](src-tauri/README.md) | Rust backend: `slide://` protocol, file operations, AI client, watcher. |
+| [`src-tauri/`](src-tauri/README.md) | Rust backend in DDD bounded contexts (deck, library, preview, ai, …): `slide://` protocol, file operations, AI client, watcher. |
 | [`template/`](template/README.md) | Starter deck, engine and the authoring guide (also embedded in the AI prompt). |
 | [`examples/`](examples/README.md) | Sample presentations. |
 | [`tests/`](tests/README.md) | Repository-level tests (i18n, docs, dialogs) and the end-to-end harness. |

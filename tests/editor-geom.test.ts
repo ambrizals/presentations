@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const src = readFileSync(new URL("../src-tauri/src/editor-geom.js", import.meta.url), "utf8");
+const src = readFileSync(new URL("../src-tauri/src/preview/assets/editor-geom.js", import.meta.url), "utf8");
 const G = new Function(`${src}; return DeckGeom;`)() as any;
 const near = (a: number, b: number, d = 0.02) => expect(Math.abs(a - b)).toBeLessThanOrEqual(d);
 

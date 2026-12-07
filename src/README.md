@@ -10,7 +10,7 @@ The webview side of Presentation Studio. It never touches the file system direct
 | `style.css` | Global design tokens (colors, light/dark), base elements, shared classes (`.modal-bg`, `.sidehead`, `.titlebar`, Studio grid). |
 | `vite-env.d.ts` | Vite client types. |
 | [`views/`](views/README.md) | One component per route. |
-| [`components/`](components/README.md) | Reusable components; the Studio's parts are in [`components/studio/`](components/studio/README.md). |
+| [`components/`](components/README.md) | Vue components in Atomic Design levels: [`atoms/`](components/atoms/README.md), [`molecules/`](components/molecules/README.md), [`organisms/`](components/organisms/README.md). |
 | [`composables/`](composables/README.md) | State and logic without UI. |
 | [`lib/`](lib/README.md) | Framework-free helpers (source patching, validation, context budget, …). |
 | [`i18n/`](i18n/README.md) | Translations and language handling. |

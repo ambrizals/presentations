@@ -13,8 +13,8 @@ Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) fo
 │                                  │                           │                     │
 │   ┌─ sandboxed <iframe> ─────────▼──────┐                    ▼                     │
 │   │ the deck: slide://…/index.html      │      ┌──── Rust (src-tauri/src) ───────┐ │
-│   │ + injected bridge (+ editor script) │◄─────│ protocol  deck  recent  state   │ │
-│   └─────────────────────────────────────┘ file │ ai  watcher  error  (lib.rs)    │ │
+│   │ + injected bridge (+ editor script) │◄─────│ preview  deck  library  threads │ │
+│   └─────────────────────────────────────┘ file │ ai  watcher  settings (lib.rs)  │ │
 │                                           reads └───────────────┬─────────────────┘ │
 └──────────────────────────────────────────────────────────────────┼─────────────────┘
                                                                     ▼
@@ -42,21 +42,21 @@ App-wide data is in the Tauri store files `settings.json` (`recent_decks` = the 
 
 ## The `slide://` protocol
 
-`src-tauri/src/protocol.rs` registers a custom scheme (`slide://localhost/<id>/<file>`, on Windows `http://slide.localhost/…`). The first segment is an opaque deck **id** (a hash of the canonical folder path), looked up in the `recent::Decks` registry that Rust rebuilds from the history at startup; the rest is mapped to a file inside that deck folder with a hard containment check (canonicalize + `starts_with(deck)`, rejects `..`, `%2e%2e` and symlinks that escape), sets `Cache-Control: no-store`, and supports HTTP **Range** requests (needed for video/audio in WKWebView).
+`src-tauri/src/preview/` registers (handler in `interface.rs`) a custom scheme (`slide://localhost/<id>/<file>`, on Windows `http://slide.localhost/…`). The first segment is an opaque deck **id** (a hash of the canonical folder path), looked up in the `library::infrastructure::decks_registry::Decks` registry that Rust rebuilds from the history at startup; the rest is mapped to a file inside that deck folder with a hard containment check (canonicalize + `starts_with(deck)`, rejects `..`, `%2e%2e` and symlinks that escape), sets `Cache-Control: no-store`, and supports HTTP **Range** requests (needed for video/audio in WKWebView).
 
 `index.html` is rewritten on the fly: a bridge script is injected right after `<head>`. The `?mode=` query chooses what is injected:
 
 | Query | Used by | Injected |
 |---|---|---|
 | (none) | Viewer, "View" mode | Bridge only: persistent state (`window.deckState`), Esc → exit, slide-change reports, `deck:goto`. |
-| `?mode=edit` | Studio preview in "Edit" mode | Bridge + `editor-geom.js` + `editor.js` (element selection, direct text editing, move/resize/rotate with snapping, live style updates). |
+| `?mode=edit` | Studio preview in "Edit" mode | Bridge + `preview/assets/editor-geom.js` + `editor.js` (element selection, direct text editing, move/resize/rotate with snapping, live style updates). |
 | `?mode=thumb` | Slide rail thumbnails | Inert variant: no messaging, animations/transitions off, media muted/stopped, pointer events off. |
 
 Presentations are untrusted content, so the iframe uses `sandbox="allow-scripts"` **without** `allow-same-origin` (an opaque origin): it cannot touch the app, storage or network of the host.
 
 ## Host ↔ iframe messages
 
-The host only accepts messages whose `event.source` is its own iframe (`src/composables/usePresentationBridge.ts`).
+The host only accepts messages whose `event.source` is its own iframe (`src/composables/shared/usePresentationBridge.ts`).
 
 | Direction | Message | Purpose |
 |---|---|---|
@@ -73,7 +73,7 @@ Messages must be **plain objects**: `postMessage` cannot clone Vue reactive prox
 ## Frontend structure
 
 - **Views** (`src/views/`): `HomeView` (deck history grid, open folder, new presentation), `StudioView` (the editor shell), `ViewerView` (fullscreen presenter). Routing is hash-based (`src/router.ts`).
-- **Composables** (`src/composables/`): state and logic without UI. Module-level singletons (`useRecent`, `useAiConfig`, `useSettingsModal`) share state across components; per-deck composables (`useDeck`, `useDeckEditor`, `useThreads`, `useAiChat`) are created by `StudioView`.
+- **Composables** (`src/composables/`): state and logic without UI, grouped by page and domain. `shared/` holds what several pages use: module-level singletons (`useRecent`, `useAiConfig`, `useSettingsModal`) and `usePresentationBridge`. `studio/{deck,editor,ai}/` holds the per-deck composables (`useDeck`, `useDeckEditor`, `useThreads`, `useAiChat`) that `StudioView` creates and wires together.
 - **Lib** (`src/lib/`): framework-free helpers (source patching in `deckSource.ts`, validation in `styleProps.ts`, context budget in `context.ts`, …).
 - **i18n** (`src/i18n/`): `vue-i18n` with English as the source language; see [`i18n.md`](i18n.md).
 
@@ -81,7 +81,17 @@ Window chrome: the title bar is custom (`App.vue`); pages teleport their title a
 
 ## Backend structure
 
-`src-tauri/src/lib.rs` wires everything: plugins (dialog, store, opener), the `Decks` registry, the URI scheme and all commands ([`ipc-commands.md`](ipc-commands.md)). Modules: `recent` (history + id registry), `library` (deck metadata), `protocol` (slide scheme), `deck` (file operations, snapshots, assets, threads), `ai` (providers, streaming, prompts, compaction), `state` (viewer state merge), `watcher` (file watching), `error` (coded errors). Details in [`../src-tauri/src/README.md`](../src-tauri/src/README.md).
+`src-tauri/src/lib.rs` only wires: plugins (dialog, store, opener), managed state (the `Decks` registry, watcher, AI jobs), the URI scheme, the startup migration, and every command by full path ([`ipc-commands.md`](ipc-commands.md)). The logic is split per bounded context, and each context into layers:
+
+```
+src-tauri/src/<context>/
+  domain/          pure rules and data shapes (no I/O)
+  application/     use cases (one function per user action)
+  infrastructure/  disk, Keychain, HTTP, store, watcher
+  interface.rs     #[tauri::command] functions: IPC args -> use case
+```
+
+Contexts: `deck` (one presentation on disk), `library` (history, `Decks` registry, opening), `threads` (conversation storage), `viewer_state`, `settings` (language), `watcher`, `preview` (`slide://` and the injected scripts), `ai` (providers, streaming, prompts, compaction), and `shared` (`AppError`, atomic writes). Small contexts use one file per layer. The layer rules are checked by `tests/architecture.test.ts`; details in [`../src-tauri/src/README.md`](../src-tauri/src/README.md).
 
 ## AI flow
 

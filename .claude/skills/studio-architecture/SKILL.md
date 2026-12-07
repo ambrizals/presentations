@@ -9,9 +9,9 @@ Read `docs/architecture.md` for the diagram. Essentials:
 
 ## Layers
 
-- **Webview (Vue)**: `src/views/*` (Home, Studio, Viewer) → components (`src/components/studio/*`) → composables (`src/composables/*`) → pure helpers (`src/lib/*`). Routing is hash-based.
-- **Rust**: `src-tauri/src/lib.rs` registers commands; logic is in `deck.rs`, `ai.rs`, `protocol.rs`, `recent.rs`, `library.rs`, `state.rs`, `watcher.rs`; errors are `AppError` codes (`error.rs`).
-- **Preview iframe**: loads `slide://localhost/<deck-id>/index.html` (Windows: `http://slide.localhost/...`) with `sandbox="allow-scripts"`. Rust injects a bridge script after `<head>`; `?mode=edit` also injects `editor-geom.js` + `editor.js`; `?mode=thumb` injects an inert variant.
+- **Webview (Vue)**: `src/views/*` (Home, Studio, Viewer) → components (`src/components/{atoms,molecules,organisms}/*`, see `src/components/README.md`) → composables (`src/composables/studio/{deck,editor,ai}/*` for the Studio, `src/composables/shared/*` for what several pages use; see `src/composables/README.md`) → pure helpers (`src/lib/*`). Routing is hash-based.
+- **Rust**: `src-tauri/src/lib.rs` registers commands; logic lives in bounded contexts (`deck/`, `library/`, `threads/`, `viewer_state/`, `settings/`, `watcher/`, `preview/`, `ai/`), each split into `domain/`, `application/`, `infrastructure/` and `interface.rs` (the commands); `lib.rs` only wires them. See `src-tauri/src/README.md`. Errors are `AppError` codes (`src-tauri/src/shared/error.rs`).
+- **Preview iframe**: loads `slide://localhost/<deck-id>/index.html` (Windows: `http://slide.localhost/...`) with `sandbox="allow-scripts"`. Rust injects a bridge script after `<head>`; `?mode=edit` also injects `preview/assets/editor-geom.js` + `editor.js`; `?mode=thumb` injects an inert variant.
 
 ## Source of truth
 
@@ -21,14 +21,14 @@ Read `docs/architecture.md` for the diagram. Essentials:
 
 | Feature | Files |
 |---|---|
-| Deck history, open folder, create deck | `HomeView.vue`, `RecentMenu.vue`, `useRecent.ts`, `recent.rs`, `deck::create` |
-| Presenter + persisted deck state | `ViewerView.vue`, `usePresentationBridge.ts`, `state.rs`, `protocol.rs` (BRIDGE) |
+| Deck history, open folder, create deck | `HomeView.vue`, `RecentMenu.vue`, `useRecent.ts`, `library/application/recent.rs`, `deck/application/create.rs` |
+| Presenter + persisted deck state | `ViewerView.vue`, `usePresentationBridge.ts`, `viewer_state/`, `preview/domain/bridge.rs` (BRIDGE) |
 | Studio shell, layout, shortcuts | `StudioView.vue`, `ActivityBar.vue` |
 | Buffer, autosave (per deck) / manual save + draft, undo | `useDeck.ts`, `useAutosave.ts` |
-| Visual editor | `useDeckEditor.ts`, `deckSource.ts`, `styleProps.ts`, `InspectorPanel.vue`, `src-tauri/src/editor.js` + `editor-geom.js` (pure geometry, `tests/editor-geom.test.ts`) |
-| Slide rail + thumbnails | `SlideRail.vue`, `SlideThumb.vue`, `thumbQueue.ts`, `protocol.rs` (thumb mode) |
-| AI chat, threads, compaction | `ChatPanel.vue`, `useAiChat.ts`, `useThreads.ts`, `context.ts`, `ai.rs`, `deck.rs` (threads) |
-| Settings modal, language | `SettingsModal.vue`, `GeneralPanel.vue`, `AiConfigPanel.vue`, `src/i18n/*`, `lib.rs` (`app_*_language`) |
+| Visual editor | `useDeckEditor.ts`, `deckSource.ts`, `styleProps.ts`, `InspectorPanel.vue`, `src-tauri/src/preview/assets/editor.js` + `editor-geom.js` (pure geometry, `tests/editor-geom.test.ts`) |
+| Slide rail + thumbnails | `SlideRail.vue`, `SlideThumb.vue`, `thumbQueue.ts`, `preview/domain/bridge.rs` (thumb mode) |
+| AI chat, threads, compaction | `ChatPanel.vue`, `useAiChat.ts`, `useThreads.ts`, `context.ts`, `src-tauri/src/ai/`, `src-tauri/src/threads/` |
+| Settings modal, language | `SettingsModal.vue`, `GeneralPanel.vue`, `AiConfigPanel.vue`, `src/i18n/*`, `src-tauri/src/settings/` (`app_*_language`) |
 
 ## Message protocol (host ↔ iframe)
 

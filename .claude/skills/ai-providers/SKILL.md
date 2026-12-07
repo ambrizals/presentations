@@ -5,11 +5,11 @@ description: How the AI side of Presentation Studio works: provider presets (Ant
 
 # AI providers and flow
 
-Code: `src-tauri/src/ai.rs` (backend), `src/composables/useAiChat.ts` and `useAiConfig.ts` (frontend), `src/lib/context.ts`. Commands: see `docs/ipc-commands.md#ai`.
+Code: `src-tauri/src/ai/` (backend: `domain/` rules, `application/generate_reply.rs` as the main use case, `infrastructure/provider_client.rs` for HTTP, `interface.rs` for commands), `src/composables/studio/ai/useAiChat.ts` and `src/composables/shared/useAiConfig.ts` (frontend), `src/lib/context.ts`. Commands: see `docs/ipc-commands.md#ai`.
 
 ## Providers
 
-`PRESETS` in `ai.rs` define id, label, default Base URL, default model, whether a key is required, and a fallback model list. Two protocols exist: `Kind::Anthropic` (`/v1/messages`, `x-api-key`) and `Kind::OpenAi` (`/chat/completions`, `Bearer`, used by OpenAI, Kilo Code, OpenRouter, Ollama, custom).
+`PRESETS` in `ai/domain/provider.rs` define id, label, default Base URL, default model, whether a key is required, and a fallback model list. Two protocols exist: `Kind::Anthropic` (`/v1/messages`, `x-api-key`) and `Kind::OpenAi` (`/chat/completions`, `Bearer`, used by OpenAI, Kilo Code, OpenRouter, Ollama, custom).
 
 **Add a preset:** add an entry to `PRESETS` (and bump the array length), put its default model in `models` (a test checks it), and nothing else is required in the UI (the settings form and chat pickers read `ai_presets`). Kilo's gateway needs no key for free models (`key_required: false`).
 
@@ -32,7 +32,7 @@ History sent = messages after `summary.upto`, trimmed to `CONTEXT_BUDGET` (24 00
 
 ## Tests
 
-- Unit: SSE parsing, `extract`, `parse_reply`, `validate_html`, `apply_reply`, `build_messages`, `compact_messages`, `parse_completion`, `friendly_error` (all in `ai.rs`).
+- Unit: SSE parsing, `extract`, `parse_reply`, `validate_html`, `apply_reply`, `build_messages`, `compact_messages`, `parse_completion`, `friendly_error` (in `ai/tests.rs`).
 - Live (network, `#[ignore]`): `cargo test live_kilo_end_to_end|live_kilo_intent|live_kilo_compact -- --ignored --nocapture`.
 - Frontend: `src/lib/context.test.ts`, `useThreads.test.ts`; the e2e harness mocks `ai_generate`/`ai_compact`.
 

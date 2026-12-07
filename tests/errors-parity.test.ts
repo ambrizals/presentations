@@ -8,8 +8,10 @@ const ROOT = process.cwd();
 const RUST = join(ROOT, "src-tauri/src");
 
 const codes = new Set<string>();
-for (const f of readdirSync(RUST).filter((n) => n.endsWith(".rs"))) {
-  const text = readFileSync(join(RUST, f), "utf8");
+const rustFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? rustFiles(join(dir, e.name)) : e.name.endsWith(".rs") ? [join(dir, e.name)] : []));
+for (const f of rustFiles(RUST)) {
+  const text = readFileSync(f, "utf8");
   for (const m of text.matchAll(/(?:AppError|Self)::new\(\s*"([a-z_.0-9]+)"\s*\)/g)) codes.add(m[1]);
   // Kode yang dipilih lewat if/else, mis. new(if index { "a" } else { "b" })
   for (const m of text.matchAll(/AppError::new\(\s*if [^{]+\{\s*"([a-z_.0-9]+)"\s*\}\s*else\s*\{\s*"([a-z_.0-9]+)"\s*\}/g)) {

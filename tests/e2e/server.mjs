@@ -43,9 +43,9 @@ process.on("exit", () => fs.rmSync(LIB, { recursive: true, force: true }));
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 
 function scripts() {
-  const rs = fs.readFileSync(`${REPO}/src-tauri/src/protocol.rs`, "utf8");
+  const rs = fs.readFileSync(`${REPO}/src-tauri/src/preview/domain/bridge.rs`, "utf8");
   const grab = (name) => new RegExp(`const ${name}: &str = r#"(.*?)"#;`, "s").exec(rs)[1];
-  return { BRIDGE: grab("BRIDGE"), THUMB: grab("THUMB_BRIDGE"), EDITOR: fs.readFileSync(`${REPO}/src-tauri/src/editor-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/flow-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/editor.js`, "utf8") };
+  return { BRIDGE: grab("BRIDGE"), THUMB: grab("THUMB_BRIDGE"), EDITOR: fs.readFileSync(`${REPO}/src-tauri/src/preview/assets/editor-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/preview/assets/flow-geom.js`, "utf8") + "\n" + fs.readFileSync(`${REPO}/src-tauri/src/preview/assets/editor.js`, "utf8") };
 }
 function inject(html, mode) {
   const { BRIDGE, THUMB, EDITOR } = scripts();
@@ -153,7 +153,7 @@ http.createServer((req, res) => {
   res.setHeader("content-type", MIME[ext] ?? "application/octet-stream");
   res.setHeader("cache-control", "no-store");
   if (path.basename(file) === "index.html") {
-    // Seperti protocol.rs: draft hanya disajikan untuk index.html di root deck bila diminta lewat ?draft=1.
+    // Seperti preview/infrastructure/files.rs: draft hanya disajikan untuk index.html di root deck bila diminta lewat ?draft=1.
     const id = rel.split("/")[0];
     const draft = url.searchParams.get("draft") === "1" && rel === `${id}/index.html` ? drafts.get(id) : undefined;
     return res.end(inject(draft ?? fs.readFileSync(file, "utf8"), url.searchParams.get("mode")));

@@ -15,6 +15,7 @@ Read this before changing code. The hard rules are repeated in `AGENTS.md`.
 
 ## Frontend
 
+- Imports: `@/` means `src/` (`vite.config.ts`, `vitest.config.ts`, `tsconfig.json`). Use it across folders (`@/lib/errors`), and `./x` inside the same folder. Components are organised by Atomic Design and composables by page/domain; see `src/components/README.md` and `src/composables/README.md`.
 - Vue 3 `<script setup lang="ts">`, no Pinia. Shared state = module-level refs in a composable (`useRecent`, `useAiConfig`, `useSettingsModal`).
 - Do not name a local variable `t` where you also use the translation function (`const { t } = useI18n()`); this shadowing bug has happened. Use `th`, `tv`, `meta`, …
 - Teleported popovers (`MenuSelect`, `ModelPicker`, `ThreadMenu`, `ContextMeter`) render into `body` with `position: fixed` computed by `src/lib/floating.ts`, so they are never clipped by panel `overflow: hidden`.
@@ -25,7 +26,7 @@ Read this before changing code. The hard rules are repeated in `AGENTS.md`.
 
 ## Rust
 
-- Commands live in `lib.rs`, logic in modules with unit tests next to the code (`#[cfg(test)]`). Keep path handling behind `deck_dir` / `protocol::resolve`.
+- Rust is organised per bounded context (`domain/` pure rules, `application/` use cases, `infrastructure/` I/O, `interface.rs` commands); `lib.rs` only wires. Unit tests live in the context's `tests.rs`. Keep path handling behind `deck_dir` / `preview::infrastructure::files::resolve`. See `src-tauri/src/README.md`.
 - Writes are atomic (`atomic_write`: temp file + rename). Do not write files directly.
 - Network and keychain code is not unit-tested; there are `#[ignore]` live tests (`cargo test live_kilo -- --ignored`).
 

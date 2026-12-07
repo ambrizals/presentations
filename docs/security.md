@@ -5,15 +5,15 @@ Presentations and AI replies are **untrusted content**. The design keeps them fr
 | Area | Measure | Where |
 |---|---|---|
 | Running a deck | The iframe is `sandbox="allow-scripts"` without `allow-same-origin`: an opaque origin with no access to the host, storage or cookies. | `PreviewPane.vue`, `ViewerView.vue`, `SlideThumb.vue` |
-| Serving files | `slide://` canonicalizes every path and requires it to stay inside the one deck folder the id maps to (unknown ids are 404); rejects `..`, encoded `..` and symlinks that escape. | `protocol.rs` (`resolve`) |
+| Serving files | `slide://` canonicalizes every path and requires it to stay inside the one deck folder the id maps to (unknown ids are 404); rejects `..`, encoded `..` and symlinks that escape. | `preview/infrastructure/files.rs` (`resolve`) |
 | Unsaved drafts | Auto-save-off drafts exist only in memory (≤ 2 MB, registered decks only, never written by `deck_draft_set`) and are served only for `index.html` at the deck root when the URL has `draft=1`; they get the same bridge/editor injection as the file. | `recent.rs` (`Decks`), `deck.rs` (`draft_set`), `protocol.rs` (`wants_draft`) |
 | Messages from the iframe | Accepted only from the app's own iframe (`event.source`). Visual-editor messages are re-validated on the host: address shape, style/attribute allow-lists, sanitized text, and a check against the real source. | `usePresentationBridge.ts`, `useDeckEditor.ts`, `styleProps.ts`, `deckSource.ts` |
-| Editor script | `editor.js` is injected only with `?mode=edit`; the Viewer never loads it. | `protocol.rs` |
+| Editor script | `editor.js` is injected only with `?mode=edit`; the Viewer never loads it. | `preview/domain/bridge.rs`, `preview/interface.rs` |
 | Deck folders | A deck id is an opaque hash that only resolves through the `Decks` registry (never part of a path); every operation re-canonicalizes the registered folder, requires `index.html`, and checks containment (symlinked `assets/` or `.studio/threads` are refused). | `deck.rs` (`deck_dir`, `threads_dir`) and `recent.rs` (`Decks`) |
-| AI-written files | Only `assets/**` with extensions `svg,css,js,json,txt`, ≤ 200 KB; the HTML must contain a slide and `</html>`, and a truncated reply never overwrites the file. | `deck.rs` (`write_assets`), `ai.rs` (`validate_html`) |
-| Imported media | Extension allow-list, ≤ 50 MB, no symlinks, sanitized unique names, copied atomically into `assets/`. Inserted as `<img>`/`<video>`/`<audio>`, so SVG scripts do not run. | `deck.rs` (`import_asset`) |
-| API keys | Stored in the OS Keychain; never returned to the webview (`ai_get_settings` only says `has_key`). The HTTP calls to providers are made from Rust. | `ai.rs` |
-| Provider URLs | Only `http`/`https`; the settings dialog warns about plain `http://` to non-local hosts. | `ai.rs` (`normalized`), `AiConfigPanel.vue` |
+| AI-written files | Only `assets/**` with extensions `svg,css,js,json,txt`, ≤ 200 KB; the HTML must contain a slide and `</html>`, and a truncated reply never overwrites the file. | `deck/application/assets.rs` (`write_assets`), `ai/domain/reply.rs` (`validate_html`) |
+| Imported media | Extension allow-list, ≤ 50 MB, no symlinks, sanitized unique names, copied atomically into `assets/`. Inserted as `<img>`/`<video>`/`<audio>`, so SVG scripts do not run. | `deck/application/assets.rs` (`import_asset`) |
+| API keys | Stored in the OS Keychain; never returned to the webview (`ai_get_settings` only says `has_key`). The HTTP calls to providers are made from Rust. | `ai/infrastructure/keychain.rs` |
+| Provider URLs | Only `http`/`https`; the settings dialog warns about plain `http://` to non-local hosts. | `ai/domain/provider.rs` (`normalized`), `AiConfigPanel.vue` |
 | Chat rendering | Replies are rendered as Markdown through DOMPurify; images, forms, iframes, styles and links are removed or made inert (links never navigate the webview). | `src/lib/markdown.ts` |
 | Confirmations | Native dialogs via `confirmAction`; never `window.confirm` (the Tauri dialog plugin makes it async, so `if (!confirm())` would always pass). | `src/lib/dialog.ts` |
 | Tauri capabilities | Only what the app needs: dialog, store, opener (reveal), window fullscreen/dragging. | `src-tauri/capabilities/default.json` |

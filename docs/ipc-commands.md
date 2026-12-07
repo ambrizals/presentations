@@ -1,12 +1,12 @@
 # IPC commands, events and error shape
 
-Every Tauri command is defined in `src-tauri/src/lib.rs` and registered in `generate_handler![...]`. The frontend calls them with `invoke("name", { args })` from `@tauri-apps/api/core`. Argument names are **camelCase on the JS side** for multi-word names (Tauri converts them), e.g. `request_id` is passed as `requestId`.
+Every Tauri command is defined in the `interface.rs` of its bounded context (`src-tauri/src/<context>/interface.rs`) and registered by full path in `generate_handler![...]` in `src-tauri/src/lib.rs`. The frontend calls them with `invoke("name", { args })` from `@tauri-apps/api/core`. Argument names are **camelCase on the JS side** for multi-word names (Tauri converts them), e.g. `request_id` is passed as `requestId`.
 
 `tests/docs.test.ts` fails if a registered command is missing from the tables below (or a documented command no longer exists), so keep this file in sync when you add or rename a command. See the `tauri-ipc` skill (`.claude/skills/tauri-ipc/SKILL.md`) for the full checklist.
 
 ## Error shape
 
-Fallible commands return `Result<T, AppError>` (`src-tauri/src/error.rs`). On the JS side the `invoke` promise rejects with an **object**, not a string:
+Fallible commands return `Result<T, AppError>` (`src-tauri/src/shared/error.rs`). On the JS side the `invoke` promise rejects with an **object**, not a string:
 
 ```json
 { "code": "deck.not_found", "params": { "path": "..." } }
@@ -88,7 +88,7 @@ Conversations ("threads") are chat sessions stored per presentation in `<deck>/.
 | Command | Arguments | Returns | Notes |
 |---|---|---|---|
 | `app_get_language` | – | `"en" \| "id" \| null` | Saved UI language; `null` means "detect from the system". |
-| `app_set_language` | `language` | – | Rejects languages that are not in the supported list (`LANGUAGES` in `lib.rs`, mirrored by `src/i18n/locales/index.ts`). |
+| `app_set_language` | `language` | – | Rejects languages that are not in the supported list (`LANGUAGES` in `settings/domain.rs`, mirrored by `src/i18n/locales/index.ts`). |
 
 ## Events
 

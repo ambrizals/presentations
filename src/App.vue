@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import SettingsModal from "./components/SettingsModal.vue";
-import RecentMenu from "./components/RecentMenu.vue";
-import { useSettingsModal } from "./composables/useSettingsModal";
+import SettingsModal from "@/components/organisms/SettingsModal.vue";
+import RecentMenu from "@/components/molecules/RecentMenu.vue";
+import { useSettingsModal } from "@/composables/shared/useSettingsModal";
 
 const { t } = useI18n();
 const route = useRoute();

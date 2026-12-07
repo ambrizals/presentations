@@ -4,9 +4,9 @@ import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { slideUrl } from "../lib/slideUrl";
-import { confirmAction } from "../lib/dialog";
-import { usePresentationBridge } from "../composables/usePresentationBridge";
+import { slideUrl } from "@/lib/slideUrl";
+import { confirmAction } from "@/lib/dialog";
+import { usePresentationBridge } from "@/composables/shared/usePresentationBridge";
 
 const { t } = useI18n();
 const props = defineProps<{ id: string }>();

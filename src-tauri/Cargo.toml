@@ -29,6 +29,7 @@ percent-encoding = "2.3.2"
 http = "1"
 notify = "8"
 notify-debouncer-mini = "0.6"
+url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 futures-util = "0.3"

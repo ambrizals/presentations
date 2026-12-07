@@ -10,7 +10,7 @@ English is the source language; Indonesian is the second. Full guide: `docs/i18n
 ## Add or change a UI string
 
 1. Pick the area file in `src/i18n/locales/en/` (`common, home, viewer, studio, chat, inspector, settings, fonts, templates, errors`) and add a nested key. Add the **same key** to `src/i18n/locales/id/`.
-2. Use it: in components `const { t } = useI18n()` then `{{ t("area.key") }}` / `:title="t('area.key')"`; in TypeScript `import { t } from "../i18n"`.
+2. Use it: in components `const { t } = useI18n()` then `{{ t("area.key") }}` / `:title="t('area.key')"`; in TypeScript `import { t } from "@/i18n"`.
 3. Parameters: `"{n} messages"` with `t("area.key", { n })`. Plurals: `"{n} message | {n} messages"` and `t("area.key", { n }, n)`.
 4. Markup in a sentence: `<i18n-t keypath="area.key" tag="p"><template #name><code>x</code></template></i18n-t>`.
 5. Run `pnpm test`.
@@ -27,12 +27,12 @@ English is the source language; Indonesian is the second. Full guide: `docs/i18n
 ## Errors
 
 - Frontend/editor errors: `DeckSourceError(code, "errors.source.xxx", params)`; texts under `errors.source|style|attr|editor.*`.
-- Rust errors: `AppError::new("scope.code").with("key", value)`; add `errors.scope.code` in both languages (`tests/errors-parity.test.ts` scans `src-tauri/src/*.rs`). Raw system/provider text goes in the `detail` param and is shown through the `{suffix}` placeholder.
+- Rust errors: `AppError::new("scope.code").with("key", value)`; add `errors.scope.code` in both languages (`tests/errors-parity.test.ts` scans `src-tauri/src/` recursively). Raw system/provider text goes in the `detail` param and is shown through the `{suffix}` placeholder.
 - Show errors with `errorText(e)` from `src/lib/errors.ts`, never `String(e)`.
 
 ## Adding a language
 
-Copy `locales/en/` to `locales/<code>/`, translate, register in `src/i18n/locales/index.ts` and `LANGUAGES` in `src-tauri/src/lib.rs`, add the language to `template/strings.json` (and optionally `language_name` in `ai.rs`), then run the tests: they list every missing key/placeholder/error code.
+Copy `locales/en/` to `locales/<code>/`, translate, register in `src/i18n/locales/index.ts` and `LANGUAGES` in `src-tauri/src/settings/domain.rs`, add the language to `template/strings.json` (and optionally `language_name` in `src-tauri/src/ai/domain/prompt.rs`), then run the tests: they list every missing key/placeholder/error code.
 
 ## Not translated on purpose
 

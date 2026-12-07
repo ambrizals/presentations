@@ -3,10 +3,10 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "vue-i18n";
-import { errorText } from "../lib/errors";
-import { useLocale } from "../i18n/useLocale";
-import { useRecent, type OpenedDeck } from "../composables/useRecent";
-import PresentationCard from "../components/PresentationCard.vue";
+import { errorText } from "@/lib/errors";
+import { useLocale } from "@/i18n/useLocale";
+import { useRecent, type OpenedDeck } from "@/composables/shared/useRecent";
+import PresentationCard from "@/components/molecules/PresentationCard.vue";
 
 const LAST_PARENT_KEY = "studio.lastParent";
 

@@ -2,7 +2,7 @@
 
 The Studio lets people change a deck without writing code: click an element, change its style, type directly, insert media, reorder slides. All of it is applied as **text patches on `index.html`** (never by re-serializing the DOM), so formatting, comments and scripts written by an AI stay intact.
 
-Code: `src/lib/deckSource.ts` (patching), `src/lib/styleProps.ts` (validation), `src/composables/useDeckEditor.ts` (selection + actions), `src/composables/useDeck.ts` (buffer, autosave or manual save with an in-memory draft, undo), `src-tauri/src/editor.js` (runs inside the preview iframe).
+Code: `src/lib/deckSource.ts` (patching), `src/lib/styleProps.ts` (validation), `src/composables/studio/editor/useDeckEditor.ts` (selection + actions), `src/composables/studio/deck/useDeck.ts` (buffer, autosave or manual save with an in-memory draft, undo), `src-tauri/src/editor.js` (runs inside the preview iframe).
 
 ## Addressing
 

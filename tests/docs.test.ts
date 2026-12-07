@@ -11,7 +11,8 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 function registeredCommands(): string[] {
   const src = read("src-tauri/src/lib.rs");
   const block = /generate_handler!\[([\s\S]*?)\]/.exec(src)?.[1] ?? "";
-  return block.split(",").map((s) => s.trim()).filter(Boolean);
+  // Perintah didaftarkan dengan path penuh (`ai::interface::ai_generate`); yang dibandingkan nama terakhirnya.
+  return block.split(",").map((s) => s.trim().split("::").pop() as string).filter(Boolean);
 }
 
 describe("docs/ipc-commands.md", () => {
@@ -39,12 +40,40 @@ const FOLDERS: { dir: string; match: RegExp; ignore?: string[] }[] = [
   { dir: "src", match: /\.(vue|ts|css)$/ },
   { dir: "src/views", match: /\.vue$/ },
   { dir: "src/components", match: /\.vue$/ },
-  { dir: "src/components/studio", match: /\.vue$/ },
+  { dir: "src/components/atoms", match: /\.vue$/ },
+  { dir: "src/components/molecules", match: /\.vue$/ },
+  { dir: "src/components/organisms", match: /\.vue$/ },
   { dir: "src/composables", match: /\.ts$/ },
+  { dir: "src/composables/studio", match: /\.ts$/ },
+  { dir: "src/composables/studio/deck", match: /\.ts$/ },
+  { dir: "src/composables/studio/editor", match: /\.ts$/ },
+  { dir: "src/composables/studio/ai", match: /\.ts$/ },
+  { dir: "src/composables/shared", match: /\.ts$/ },
   { dir: "src/lib", match: /\.ts$/ },
   { dir: "src/i18n", match: /\.ts$/ },
   { dir: "src-tauri", match: /\.(toml|json)$/, ignore: ["Cargo.lock"] },
   { dir: "src-tauri/src", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/shared", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/deck", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/deck/domain", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/deck/application", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/deck/infrastructure", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/library", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/library/domain", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/library/application", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/library/infrastructure", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/viewer_state", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/threads", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/settings", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/watcher", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/preview", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/preview/assets", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/preview/domain", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/preview/infrastructure", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/ai", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/ai/domain", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/ai/application", match: /\.(rs|js)$/ },
+  { dir: "src-tauri/src/ai/infrastructure", match: /\.(rs|js)$/ },
   { dir: "template", match: /\.(html|json|md)$/, ignore: ["README.md"] },
   { dir: "examples", match: /^$/ },
   { dir: "tests", match: /\.test\.ts$/ },

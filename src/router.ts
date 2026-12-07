@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory } from "vue-router";
-import HomeView from "./views/HomeView.vue";
-import ViewerView from "./views/ViewerView.vue";
-import StudioView from "./views/StudioView.vue";
+import HomeView from "@/views/HomeView.vue";
+import ViewerView from "@/views/ViewerView.vue";
+import StudioView from "@/views/StudioView.vue";
 
 export default createRouter({
   history: createWebHashHistory(),

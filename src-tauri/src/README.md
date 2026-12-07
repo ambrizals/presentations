@@ -1,29 +1,51 @@
-# `src-tauri/src/`: Rust modules
+# `src-tauri/src/`: Rust backend (DDD per bounded context)
+
+The code is split **per context first, then per layer**. A context owns one slice of the product; inside it the layers keep rules, use cases and I/O apart so each file can be read on its own.
+
+```
+interface  →  application  →  domain
+                  ↓
+           infrastructure  →  domain
+```
+
+| Layer | What it holds | May use | Must not use |
+|---|---|---|---|
+| `domain/` | Data shapes and pure rules (validation, parsing, ids, prompts). No I/O. | `shared::error`, other contexts' **domain** only when it is the same concept (e.g. `ai` uses `deck::domain`) | `tauri`, `reqwest`, `keyring`, `notify`, `std::fs`, `infrastructure`, `interface` |
+| `application/` | Use cases: one function per thing the user can do. Orchestrates domain rules and infrastructure. | `domain`, `infrastructure`, other contexts' `application` | `interface` |
+| `infrastructure/` | Everything that touches the outside: disk, Keychain, HTTP, the Tauri store, the file watcher. | `domain` | `interface` |
+| `interface.rs` | `#[tauri::command]` functions and the `slide://` handler. Translate IPC arguments into a use case call and nothing else. | everything below it | |
+
+Small contexts keep one file per layer (`domain.rs`, `application.rs`, `infrastructure.rs`) instead of a folder; the rules are the same. `tests/architecture.test.ts` enforces the `domain`/`application`/`interface` rules above.
+
+## Contexts
+
+| Context | Owns | Docs |
+|---|---|---|
+| [`deck/`](deck/README.md) | One presentation on disk: create from template, read/write with snapshots, drafts, history/restore, meta, assets and media import. | |
+| [`library/`](library/README.md) | The history of opened folders, the `id -> folder` registry (`Decks`), opening decks, migrating the old library. | |
+| [`threads/`](threads/README.md) | Conversation storage per deck (`.studio/`). | |
+| [`viewer_state/`](viewer_state/README.md) | The presenter's persistent state per deck. | |
+| [`settings/`](settings/README.md) | The UI language. | |
+| [`watcher/`](watcher/README.md) | Debounced file watching that emits `deck-changed`. | |
+| [`preview/`](preview/README.md) | The `slide://` protocol and the scripts injected into served decks. | [`../../docs/editing-pipeline.md`](../../docs/editing-pipeline.md) |
+| [`ai/`](ai/README.md) | Providers, Keychain, streaming, prompts, reply parsing/applying, compaction. | [`../../docs/security.md`](../../docs/security.md) |
+| [`shared/`](shared/README.md) | `AppError`, atomic writes, clocks, store file names: used by every context. | |
+
+## Top-level files
 
 | File | Responsibility |
 |---|---|
 | `main.rs` | Binary entry; calls `tauri_app_lib::run()`. |
-| `lib.rs` | App wiring: plugins, the `Decks` registry, the `slide` URI scheme, and **every Tauri command** ([`../../docs/ipc-commands.md`](../../docs/ipc-commands.md)), including AI settings/streaming/compaction commands and the language setting. Commands are thin: they resolve the deck id through `Decks` and call into the modules below. Also owns the history store and the one-time migration of the old library. |
-| `error.rs` | `AppError { code, params }`: coded errors serialized as `{ code, params }` and translated in the frontend. `AppError::io` wraps raw system errors. |
-| `recent.rs` | Deck history and registry: `Decks` (`id -> folder`, `register` validates `index.html`, plus in-memory unsaved-`index.html` drafts), stable `deck_id_for` (FNV-1a of the canonical path), `touch`/`remove` (max 100), `describe` (current metadata, `missing` flag) and `migrate_library` (old library -> history). |
-| `library.rs` | Reads one deck's metadata (`read_presentation`: `meta.json` with fallbacks `<title>`, folder name) and `scan`, which only the legacy-library migration uses. |
-| `protocol.rs` | The `slide://localhost/<id>/<file>` scheme: deck lookup by id (`split_deck_path`), safe path resolution inside the deck folder (`resolve`), bridge/editor injection by mode (`inject_bridge`, `parse_mode`), Range support (`parse_range`), and the injected bridge/thumb scripts. |
-| `editor-geom.js` | Pure geometry (`DeckGeom`: anchor-fixed resize incl. rotation, rotation angle, box-sizing conversion, snapping) concatenated in front of `editor.js`; unit-tested in `tests/editor-geom.test.ts`. |
-| `flow-geom.js` | Pure flowchart connector geometry (`DeckFlow.edge`), injected before `editor.js` in edit mode so arrows follow nodes live while dragging. `tests/flow-geom.test.ts` checks it produces exactly what `src/lib/flowchart.ts` writes to the source. |
-| `editor.js` | The visual-editor script injected **only** with `?mode=edit` (selection overlay, direct text editing, live apply, shortcuts). Embedded with `include_str!`; not a Rust file. |
-| `deck.rs` | All file operations for one presentation: create (localized template, inside a user-chosen parent folder), read, atomic write, snapshots/history/restore, meta update, AI assets, media import, and conversation (thread) storage. Deleting a deck is deliberately not supported. |
-| `ai.rs` | AI client: provider presets and settings validation, Keychain access, SSE parsing, request building for Anthropic and OpenAI-compatible APIs (Kilo, OpenAI, OpenRouter, Ollama, custom), the system prompt and message builder, reply parsing/validation (`decide`, `apply_reply`), model listing, test connection, and compaction. |
-| `state.rs` | Merging a key into a deck's persistent viewer state with size limits. |
-| `watcher.rs` | Debounced file watcher that emits `deck-changed` for the open deck, ignoring `.studio/` and temp files. |
+| `lib.rs` | **Wiring only**: plugins, managed state (`Decks`, `WatcherState`, `AiJobs`), the `slide` URI scheme, the startup migration, and `generate_handler!` listing every command by its full path (`ai::interface::ai_generate`). No logic lives here. |
 
 ## Invariants
 
-- **Path safety:** every presentation path goes through `deck_dir` (the id must be registered in `Decks`; then canonicalize, is a dir, still has `index.html`) or `protocol::resolve` (containment inside that one deck folder). An `id` from the webview is only ever a lookup key, never part of a path.
-- **Atomic writes:** use `atomic_write` (temp file + rename) for anything the user could lose.
-- **Errors are codes.** Add the code to `src/i18n/locales/{en,id}/errors.json`; `tests/errors-parity.test.ts` scans this folder for `AppError::new("…")`.
-- **Ask mode never applies changes**, whatever the model returns (`ai::decide`).
-- Keep unit tests next to the code; network paths are covered by `#[ignore]` live tests only.
+- **Path safety:** every presentation path goes through `deck::infrastructure::file_store::deck_dir` (the id must be registered in `Decks`; then canonicalize, is a dir, still has `index.html`) or `preview::infrastructure::files::resolve` (containment inside that one deck folder). An `id` from the webview is only ever a lookup key, never part of a path.
+- **Atomic writes:** use `shared::fs::atomic_write` (temp file + rename) for anything the user could lose.
+- **Errors are codes.** Add the code to `src/i18n/locales/{en,id}/errors.json`; `tests/errors-parity.test.ts` scans this folder (recursively) for `AppError::new("…")`.
+- **Ask mode never applies changes**, whatever the model returns (`ai::domain::prompt::decide`).
+- Tests sit in `tests.rs` next to the context's `mod.rs`; network paths are covered by `#[ignore]` live tests only.
 
 ## Adding a command
 
-See the `tauri-ipc` skill: implement in the module, wrap in `lib.rs`, register in `generate_handler!`, document it in `docs/ipc-commands.md`, add error codes with translations, add tests, and call it from the frontend with `errorText` for failures.
+See the `tauri-ipc` skill: put the rule in `domain/`, the use case in `application/`, any I/O in `infrastructure/`, wrap it in the context's `interface.rs`, register the full path in `lib.rs`'s `generate_handler!`, document it in `docs/ipc-commands.md`, add error codes with translations, add tests, and call it from the frontend with `errorText` for failures.

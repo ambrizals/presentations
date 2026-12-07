@@ -145,7 +145,7 @@ describe("messages to the iframe", () => {
     expect(() => ed.format("bold")).not.toThrow();
     ed.moveEl(1);
     expect(() => ed.handleMessage({ type: "edit:ready" })).not.toThrow();
-    expect(posted.map((m) => m.type)).toEqual(["edit:apply", "edit:apply", "edit:format", "edit:reselect"]);
+    expect(posted.map((m) => m.type)).toEqual(["edit:apply", "edit:apply", "edit:format", "edit:prefs", "edit:reselect"]);
     expect(posted[0]).toMatchObject({ slide: 0, path: [0] });
   });
 });

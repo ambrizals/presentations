@@ -77,6 +77,8 @@
     "resetPositionTip": "Remove offset, rotation and layer",
     "resetSize": "Reset size",
     "resetSizeTip": "Back to the original size",
+    "scaleText": "Scale text when resizing",
+    "scaleTextTip": "On: corner and top/bottom handles scale the font size. Off: free sizing, the font stays the same and text reflows in the box.",
     "layer": "Layer",
     "front": "Front",
     "frontTip": "Bring to front",

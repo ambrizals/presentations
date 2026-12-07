@@ -322,6 +322,7 @@
 
   // ---- gestur geser / ubah ukuran / putar. Didaftarkan SEBELUM blok stop() di bawah (urutan listener capture).
   var gesture = null;
+  var textScalePref = true;  // pilihan Inspector: resize teks menskalakan font-size (host mengirim edit:prefs)
   var snapshot = null;       // {slide, path, style} terakhir, untuk edit:revert bila host menolak
   var suppressClick = 0;
   var DRAG_PX = 4;
@@ -405,20 +406,34 @@
       out = { left: G.round(g.left + dx) + 'px', top: G.round(g.top + dy) + 'px' };
     } else if (g.mode === 'resize') {
       var imgLike = g.kind === 'image' || g.kind === 'video';
-      // Teks: pegangan sudut menskalakan ukuran huruf agar teks mengisi kotak seleksi (seperti editor kanvas);
-      // pegangan sisi hanya mengubah lebar sehingga teks mengalir ulang.
-      var scaleText = g.kind === 'text' && g.handle.length === 2 && !isFlowNode(g.el);
-      var lock = scaleText ? true : imgLike ? !e.shiftKey : e.shiftKey;
+      // Teks (bila opsi skala teks aktif): pegangan sudut dan pegangan atas/bawah menskalakan ukuran huruf (rasio terkunci) agar teks
+      // mengisi kotak seleksi (seperti editor kanvas); pegangan kiri/kanan hanya mengubah lebar sehingga teks mengalir ulang.
+      var scaleText = textScalePref && g.kind === 'text' && (g.handle.length === 2 || /[ns]/.test(g.handle)) && !isFlowNode(g.el);
+      // Atas/bawah: lebar tetap, ukuran huruf dicari sampai tinggi teks (yang mengalir ulang) sama dengan tinggi tarikan.
+      var vert = scaleText && g.handle.length === 1;
+      var lock = vert ? false : scaleText ? true : imgLike ? !e.shiftKey : e.shiftKey;
       var r = G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
       var css = G.cssSize({ w: r.w, h: r.h }, g.borderBox, g.extra);
       if (/[ew]/.test(g.handle) || (lock && /[ns]/.test(g.handle))) out.width = css.width + 'px';
       if (/[ns]/.test(g.handle) || (lock && /[ew]/.test(g.handle))) out.height = css.height + 'px';
       if (g.handle.length === 2) { out.width = css.width + 'px'; out.height = css.height + 'px'; }
-      if (scaleText) {
+      if (vert) {
+        var lo = 8, hi = 400;
+        g.el.style.removeProperty('height');
+        for (var it = 0; it < 14; it++) {
+          var mid = (lo + hi) / 2;
+          g.el.style.setProperty('font-size', mid + 'px');
+          if (g.el.offsetHeight > r.h) hi = mid; else lo = mid;
+        }
+        out['font-size'] = G.round(lo, 1) + 'px';
+        out.height = null;
+      } else if (scaleText) {
         var fs = Math.max(8, Math.min(400, g.fs * (r.w / g.w)));
         out['font-size'] = G.round(fs, 1) + 'px';
         out.height = null; // tinggi mengikuti teks
       }
+      // Skala teks mati: kotak ukuran bebas memotong teks yang tidak muat.
+      if (g.kind === 'text' && !scaleText && !isFlowNode(g.el)) out.overflow = 'hidden';
       out.left = G.round(g.left) + 'px';
       out.top = G.round(g.top) + 'px';
       if (g.flex) out.flex = 'none';
@@ -433,7 +448,7 @@
     if (g.mode === 'resize') {
       // The layout may re-centre a resized box (flex/grid, margins). Measure where the box really is and
       // move left/top so the opposite corner/edge stays put on screen.
-      var nr = G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
+      var nr = vert ? { w: g.w, h: g.el.offsetHeight } : G.resize(g.handle, { w: g.w, h: g.h, rotate: g.rot }, d, { lock: lock, min: 8 });
       var want = G.anchor(g.handle, nr.w, nr.h, g.rot);
       var was = G.anchor(g.handle, g.w, g.h, g.rot);
       var rect = g.el.getBoundingClientRect();
@@ -622,6 +637,8 @@
         if (el) { restoreStyle(el, snapshot.style); if (el === sel) refresh(); }
         snapshot = null;
       }
+    } else if (m.type === 'edit:prefs') {
+      textScalePref = m.textScale !== false;
     } else if (m.type === 'edit:theme') {
       document.documentElement.style.setProperty(String(m.name), String(m.value));
       refresh();

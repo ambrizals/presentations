@@ -43,7 +43,8 @@ Every selectable element except the slide can be moved, resized and rotated dire
 | Gesture | What is written to the element's `style` |
 |---|---|
 | Move (drag body, arrow keys 1 px / Shift 10 px) | `position: relative; left: Xpx; top: Ypx` (stage pixels, 1920×1080; the element keeps its slot in the flow) |
-| Resize text with a corner handle | scales `font-size` and sets `width`, removes `height`, so the text fills the selection (edge handles only change the width and let the text reflow) |
+| Resize text with a corner handle (Inspector option "Scale text when resizing", on by default, stored in `localStorage` as `studio.textScale` and sent to the iframe as `edit:prefs`; when off, text resizes freely like any box: `width`/`height`, font unchanged, and `overflow: hidden` so text that does not fit the box is clipped; Reset size removes it) | scales `font-size` and sets `width` (ratio locked), removes `height`, so the text fills the selection |
+| Resize text with a top/bottom handle | keeps `width`, searches the `font-size` whose reflowed text height equals the dragged height, removes `height` (left/right handles only change the width and let the text reflow) |
 | Resize (8 handles; Shift = lock ratio, images/video lock by default and Shift unlocks) | `width`/`height` in px (converted for `box-sizing`), `left`/`top` so the opposite corner stays fixed (also when rotated), `flex: none` in a flex parent |
 | Rotate (handle on top; Shift = 15° steps) | `rotate: Ndeg` (the CSS `rotate` property, not `transform`, because `data-anim` keyframes use `transform`) |
 | Layer (front/forward/backward/back) | `z-index`, plus `position: relative` when the element was static |

@@ -77,6 +77,8 @@
     "resetPositionTip": "Hapus pergeseran, rotasi, dan lapisan",
     "resetSize": "Reset ukuran",
     "resetSizeTip": "Kembali ke ukuran asli",
+    "scaleText": "Skalakan teks saat ubah ukuran",
+    "scaleTextTip": "Aktif: pegangan sudut dan atas/bawah menskalakan ukuran huruf. Mati: ukuran bebas, huruf tetap dan teks mengalir ulang di dalam kotak.",
     "layer": "Lapisan",
     "front": "Depan",
     "frontTip": "Bawa ke paling depan",

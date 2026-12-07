@@ -50,6 +50,8 @@ describe("free-positioning properties", () => {
 
   it("flex is only `none` (so a resized box is not shrunk by a flex parent)", () => {
     expect(validateStyle("flex", "none")).toBe("none");
+    expect(validateStyle("overflow", "hidden")).toBe("hidden");
+    expect(fails("overflow", "scroll")).toBe("invalid");
     for (const v of ["1", "1 1 0", "0 0 auto", "initial"]) expect(fails("flex", v), v).toBe("invalid");
   });
 

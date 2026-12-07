@@ -13,6 +13,8 @@ const props = defineProps<{
   /** Diagram yang memuat elemen terpilih (null bila bukan bagian diagram). */
   flow: FlowInfo | null;
   editing: boolean;
+  /** Resize teks menskalakan font-size. */
+  textScale: boolean;
   theme: ThemeVar[];
   slides: SlideInfo[];
   canUndo: boolean;
@@ -30,6 +32,7 @@ const emit = defineEmits<{
   geometry: [v: { left?: number; top?: number; width?: number; height?: number; rotate?: number }];
   "reset-position": [];
   "reset-size": [];
+  "text-scale": [on: boolean];
   layer: [to: "front" | "forward" | "backward" | "back"];
   "flow-connect": [from: string, to: string, label: string];
   "flow-disconnect": [from: string, to: string];
@@ -319,6 +322,10 @@ const label = (n: string) => {
                   <button v-for="l in LAYERS" :key="l.to" :title="l.tip" @click="emit('layer', l.to)">{{ l.label }}</button>
                 </div>
               </div>
+              <label v-if="kind === 'text' && geo.canResize" class="check" :title="t('inspector.geo.scaleTextTip')">
+                <input type="checkbox" :checked="textScale" @change="emit('text-scale', ($event.target as HTMLInputElement).checked)" />
+                <span>{{ t("inspector.geo.scaleText") }}</span>
+              </label>
               <div class="actions">
                 <button :disabled="!geo.moved" :title="t('inspector.geo.resetPositionTip')" @click="emit('reset-position')">{{ t("inspector.geo.resetPosition") }}</button>
                 <button v-if="geo.canResize" :disabled="!geo.sized" :title="t('inspector.geo.resetSizeTip')" @click="emit('reset-size')">{{ t("inspector.geo.resetSize") }}</button>
@@ -381,6 +388,7 @@ fieldset:disabled { opacity: .5; }
 .links { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
 .links li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .links button { padding: 0 8px; font-size: 15px; line-height: 20px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; cursor: pointer; }
 .hint { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 6px 0; }
 .warn { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
 .selhead { font-size: 13px; margin-bottom: 4px; }

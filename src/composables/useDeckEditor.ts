@@ -80,7 +80,7 @@ function cleanGeo(v: unknown): Geo | null {
 }
 
 /** Properti yang boleh dikirim gestur dari iframe (selebihnya ditolak sebelum menyentuh validator). */
-const GEO_KEYS = new Set(["position", "left", "top", "width", "height", "rotate", "flex", "font-size"]);
+const GEO_KEYS = new Set(["position", "left", "top", "width", "height", "rotate", "flex", "font-size", "overflow"]);
 
 
 /** `postMessage` memakai structured clone yang menolak Proxy reaktif Vue, jadi kirim salinan polos. */
@@ -91,6 +91,15 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
   const selection = ref<SelInfo | null>(null);
   const editing = ref(false);
   let pending: ElementRef | null = null;
+  /** Resize teks menskalakan font-size (bawaan). Dimatikan: teks diubah ukurannya bebas seperti kotak biasa. */
+  const store = typeof localStorage === "undefined" ? null : localStorage;
+  const textScale = ref(store?.getItem("studio.textScale") !== "off");
+  const sendPrefs = () => post({ type: "edit:prefs", textScale: textScale.value });
+  function setTextScale(on: boolean) {
+    textScale.value = on;
+    store?.setItem("studio.textScale", on ? "on" : "off");
+    sendPrefs();
+  }
 
   /** Jalankan operasi pada sumber; galat dijelaskan ke pengguna dan file tidak berubah. */
   function runOp(op: Op, reload = true, key?: string) {
@@ -112,6 +121,7 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
         // Dokumen baru dimuat: seleksi lama tidak berlaku lagi.
         selection.value = null;
         editing.value = false;
+        sendPrefs();
         if (pending) {
           post({ type: "edit:reselect", slide: pending.slide, path: pending.path });
           pending = null;
@@ -264,7 +274,7 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     if (node) {
       const size = DEFAULT_SIZE[isFlowShape(node.shape) ? node.shape : "process"];
       setStyle({ width: px(size.width), height: px(size.height) }, "reset-size");
-    } else setStyle({ width: null, height: null, flex: null }, "reset-size");
+    } else setStyle({ width: null, height: null, flex: null, overflow: null }, "reset-size");
   }
   /** Lapisan lewat z-index; elemen `static` diberi `position: relative` agar z-index berlaku. */
   function setLayer(to: "front" | "forward" | "backward" | "back") {
@@ -327,5 +337,5 @@ export function useDeckEditor({ deck, post: rawPost, say, onSave }: Deps) {
     post({ type: "edit:blur" });
   }
 
-  return { selection, flow, editing, handleMessage, runOp, setStyle, setGeometry, resetPosition, resetSize, setLayer, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, addFlowNode, connectFlow, disconnectFlow, undo, redo, clear };
+  return { selection, flow, editing, textScale, setTextScale, handleMessage, runOp, setStyle, setGeometry, resetPosition, resetSize, setLayer, setAttr, setTheme, format, moveEl, duplicateEl, removeEl, insertEl, addFlowNode, connectFlow, disconnectFlow, undo, redo, clear };
 }

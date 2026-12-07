@@ -21,7 +21,7 @@ Presentations and AI replies are **untrusted content**. The design keeps them fr
 
 ## What a malicious deck can still do
 
-Anything inside its sandbox: run scripts, draw, play its own media. A forged `edit:*` message can only change style/text/attributes of **its own** `index.html`, and only through the validators. The geometry message `edit:style` is further limited to `position` (`relative|static`), `left`, `top`, `width`, `height`, `rotate`, `flex` (`none`), and to the element that is currently selected in the host. It cannot read other decks, the app state, the network, or the API keys.
+Anything inside its sandbox: run scripts, draw, play its own media. A forged `edit:*` message can only change style/text/attributes of **its own** `index.html`, and only through the validators. The geometry message `edit:style` is further limited to `position` (`relative|static`), `left`, `top`, `width`, `height`, `rotate`, `flex` (`none`), `font-size`, `overflow` (`hidden|visible`), and to the element that is currently selected in the host. It cannot read other decks, the app state, the network, or the API keys.
 
 ## Privacy
 

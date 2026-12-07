@@ -26,6 +26,8 @@ export const STYLE_PROPS = new Set([
   // Posisi bebas dari editor visual: offset relatif dari slot asli di dalam alur (bukan `absolute`),
   // rotasi lewat `rotate` (bukan `transform`, yang bentrok dengan keyframe data-anim) dan lapisan.
   "position", "left", "top", "rotate", "z-index", "flex",
+  // Teks yang diubah ukurannya bebas (skala teks mati): bagian yang melebihi kotak disembunyikan.
+  "overflow",
 ]);
 
 const NUM = String.raw`-?\d+(?:\.\d+)?`;
@@ -42,6 +44,7 @@ const ENUMS: Record<string, string[]> = {
   position: ["relative", "static"],
   // `flex: none` agar width/height hasil resize tidak diciutkan oleh induk flex.
   flex: ["none"],
+  overflow: ["hidden", "visible"],
 };
 
 /** Batas wajar nilai numerik (px / deg) agar elemen tidak "hilang" jauh di luar stage 1920×1080. */

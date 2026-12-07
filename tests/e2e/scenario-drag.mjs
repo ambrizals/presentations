@@ -97,6 +97,30 @@ try {
   await c.shot(dir + "/e2e-drag-resize.png");
   await cleanH1();
 
+  // 8b. Pegangan bawah pada teks: font-size berubah, lebar tetap, tinggi teks = tinggi tarikan, tepi atas tetap
+  await c.click(cx, cy); await c.sleep(400);
+  const v0 = await geom("h1"); const sh = await handle("s");
+  await c.drag(sh.x, sh.y, sh.x, sh.y + 80); await c.sleep(1000);
+  const v1 = await geom("h1");
+  ok("resize bawah pada teks menaikkan font-size tanpa mengubah lebar", (num(/font-size: ([\d.]+)px/) ?? 0) > 110 && !/width:|height:/.test(h1()), h1());
+  ok("tinggi teks mengikuti tarikan dan tepi atas tetap", Math.abs(v1.h - (v0.h + 80)) < 6 && Math.abs(v1.y - v0.y) < 1.5, `${v0.h},${v0.y} -> ${v1.h},${v1.y}`);
+  await cleanH1();
+
+  // 8c. Opsi "Skalakan teks" dimatikan: ukuran bebas, font tetap, tinggi ditulis
+  await c.click(cx, cy); await c.sleep(500);
+  const toggled = await c.eval(`(() => { const l = [...document.querySelectorAll('.insp label.check')].find(x => x.textContent.includes('Skalakan teks')); if (!l) return false; l.querySelector('input').click(); return true; })()`);
+  ok("opsi skala teks ada di Inspector", toggled === true);
+  await c.sleep(400);
+  const fsBefore = num(/font-size: ([\d.]+)px/);
+  const sf = await handle("se");
+  await c.drag(sf.x, sf.y, sf.x + 60, sf.y + 50); await c.sleep(1000);
+  ok("skala teks mati: font-size tetap, lebar & tinggi ditulis bebas", num(/font-size: ([\d.]+)px/) === fsBefore && num(/width: ([\d.]+)px/) !== null && num(/height: ([\d.]+)px/) !== null, h1());
+  ok("skala teks mati: teks yang berlebih disembunyikan (overflow: hidden)", /overflow: hidden/.test(h1()), h1());
+  await cleanH1();
+  await c.click(cx, cy); await c.sleep(400);
+  await c.eval(`(() => { const l = [...document.querySelectorAll('.insp label.check')].find(x => x.textContent.includes('Skalakan teks')); l.querySelector('input').click(); })()`);
+  await c.sleep(400);
+
   // 9. Resize dari NW: sudut SE tetap
   await c.click(cx, cy); await c.sleep(400);
   const b0 = await geom("h1"); const nw = await handle("nw");

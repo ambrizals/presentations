@@ -3,7 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type { ChatItem, ChatMode } from "../lib/chatTypes";
 import { currentLocale, t } from "../i18n";
-import { errorText } from "../lib/errors";
+import { errorText, type CodedError } from "../lib/errors";
 import {
   CONTEXT_BUDGET, contextTokens, entriesAfter, estimateTokens, needsCompaction, planCompaction, trimToBudget,
 } from "../lib/context";
@@ -13,7 +13,7 @@ export type { ChatItem, ChatMode } from "../lib/chatTypes";
 
 type AiEvent =
   | { type: "delta"; text: string }
-  | { type: "done"; explanation: string; html: string | null; assets: string[]; error: string | null };
+  | { type: "done"; explanation: string; html: string | null; assets: string[]; error: CodedError | null };
 
 interface Snapshot {
   name: string;
@@ -101,6 +101,12 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     return new Promise((resolve) => drainWaiters.push(resolve));
   }
   let requestId: string | null = null;
+  /** Stop ditekan; dicek di titik-titik sebelum `ai_generate` berjalan (kompaksi otomatis, dll). */
+  let cancelRequested = false;
+  /** Prompt yang dibatalkan, untuk dikembalikan ke textbox; `seq` agar prompt identik tetap memicu pembaruan. */
+  const draft = ref<{ text: string; mode: ChatMode; seq: number } | null>(null);
+  let draftSeq = 0;
+  const giveBack = (text: string, mode: ChatMode) => (draft.value = { text, mode, seq: ++draftSeq });
 
   const persist = () => threads.touch();
 
@@ -174,24 +180,39 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
       await compact(true);
     } catch (e) {
       items.value.push({
-        id: uid(), role: "assistant", text: "",
+        id: uid(), ts: Date.now(), role: "assistant", text: "",
         notice: t("chat.notices.autoCompactFailed", { error: errorText(e) }),
       });
     }
   }
 
-  async function send(prompt: string, mode: ChatMode = "edit") {
+  /**
+   * `replaceFrom`: buang pesan mulai indeks itu (prompt lama + balasannya) tepat sebelum mengirim, dipakai
+   * "Kirim ulang". Dilakukan setelah penyimpanan berhasil agar kegagalan simpan tidak menghapus riwayat.
+   */
+  async function send(prompt: string, mode: ChatMode = "edit", opts: { replaceFrom?: number } = {}) {
     const text = prompt.trim();
     if (!text || busy.value) return;
     // AI membaca index.html dari disk: perubahan manual yang belum disimpan harus disimpan dulu.
     if (!(await deck.ensureSaved())) return;
     if (busy.value) return;
     busy.value = true;
+    cancelRequested = false;
     startTyping();
+    if (opts.replaceFrom !== undefined) items.value.splice(opts.replaceFrom);
     await ensureBudget();
+    if (cancelRequested) {
+      // Dibatalkan sebelum permintaan dikirim: tidak ada yang perlu dibuang selain status sibuk.
+      stopTyping();
+      busy.value = false;
+      giveBack(text, mode);
+      persist();
+      return;
+    }
     const hist = history();
     const summaryText = summary.value?.text ?? null;
-    items.value.push({ id: uid(), role: "user", text, mode });
+    const userItem: ChatItem = { id: uid(), ts: Date.now(), role: "user", text, mode };
+    items.value.push(userItem);
     persist();
     const rid = (requestId = uid());
     try {
@@ -203,14 +224,20 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
             target = visibleText(raw, mode);
             return;
           }
-          if (ev.error) {
+          if (ev.error?.code === "ai.cancelled") {
+            // Dibatalkan pengguna: prompt pindah kembali ke textbox, tidak ada balasan galat. File tidak berubah.
             stopTyping();
-            items.value.push({ id: uid(), role: "assistant", text: ev.explanation, error: errorText(ev.error), retry: text, retryMode: mode });
+            const at = items.value.findIndex((x) => x.id === userItem.id);
+            if (at >= 0) items.value.splice(at, 1);
+            giveBack(text, mode);
+          } else if (ev.error) {
+            stopTyping();
+            items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation, error: errorText(ev.error), retry: text, retryMode: mode });
           } else if (!ev.html) {
             // Jawaban/diskusi: tidak ada perubahan pada presentasi.
             await drain();
             stopTyping();
-            items.value.push({ id: uid(), role: "assistant", text: ev.explanation || t("chat.notices.noAnswer") });
+            items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation || t("chat.notices.noAnswer") });
           } else {
             await drain();
             deck.adoptHtml(ev.html);
@@ -222,7 +249,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
             stopTyping();
             const extra = ev.assets.length ? `\n\n${t("chat.notices.filesCreated", { files: ev.assets.join(", ") })}` : "";
             items.value.push({
-              id: uid(), role: "assistant", text: (ev.explanation || t("chat.notices.done")) + extra,
+              id: uid(), ts: Date.now(), role: "assistant", text: (ev.explanation || t("chat.notices.done")) + extra,
               applied: true, undoName,
             });
           }
@@ -232,7 +259,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
       await invoke("ai_generate", { id: id(), requestId: rid, history: hist, prompt: text, mode, summary: summaryText, lang: currentLocale(), onEvent: channel });
       await done;
     } catch (e) {
-      items.value.push({ id: uid(), role: "assistant", text: "", error: errorText(e), retry: text, retryMode: mode });
+      items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: "", error: errorText(e), retry: text, retryMode: mode });
     } finally {
       stopTyping();
       busy.value = false;
@@ -242,7 +269,26 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   }
 
   async function cancel() {
+    if (busy.value) cancelRequested = true;
     if (requestId) await invoke("ai_cancel", { requestId });
+  }
+
+  /** Indeks prompt terakhir bila bisa dikirim ulang, selain itu -1. Prompt yang sudah diringkas tidak bisa dipotong. */
+  const resendIndex = computed(() => {
+    if (busy.value) return -1;
+    for (let i = items.value.length - 1; i >= 0; i--) {
+      if (items.value[i].role !== "user") continue;
+      return summary.value && summary.value.upto > i ? -1 : i;
+    }
+    return -1;
+  });
+
+  /** Kirim ulang prompt terakhir apa adanya; balasan lama untuknya dibuang. Edit yang sudah diterapkan tetap. */
+  async function resend() {
+    const at = resendIndex.value;
+    if (at < 0) return;
+    const it = items.value[at];
+    await send(it.text, it.mode ?? "edit", { replaceFrom: at });
   }
 
   async function undo(item: ChatItem) {
@@ -254,7 +300,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
       item.undone = true;
       persist();
     } catch (e) {
-      items.value.push({ id: uid(), role: "assistant", text: "", error: t("chat.notices.undoFailed", { error: errorText(e) }) });
+      items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: "", error: t("chat.notices.undoFailed", { error: errorText(e) }) });
     }
   }
 
@@ -263,5 +309,5 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     clearTimeout(flashTimer);
   });
 
-  return { items, busy, live, compacting, flash, context, summary, send, cancel, undo, compact: () => compact(false).catch(() => false), undoCompact };
+  return { items, busy, live, compacting, flash, context, summary, draft, resendIndex, send, resend, cancel, undo, compact: () => compact(false).catch(() => false), undoCompact };
 }

@@ -105,9 +105,20 @@ export const MOCK = `(() => {
       // Dialog pilih folder: mengembalikan path yang diset skenario di window.__mock.pick (null = dibatalkan).
       if (cmd === 'plugin:dialog|open') return window.__mock.pick;
       if (cmd.startsWith('plugin:')) return null;
+      if (cmd === 'ai_cancel') { const f = window.__mock.cancel; window.__mock.cancel = null; if (f) f(); return null; }
       if (cmd === 'ai_generate') {
         const ch = args.onEvent;
         const reply = window.__mock.reply ?? ('Jawaban untuk: ' + String(args.prompt).slice(0, 30));
+        // window.__mock.hold = true: permintaan menggantung sampai ai_cancel, lalu selesai dengan galat ai.cancelled (seperti Rust).
+        if (window.__mock.hold) {
+          await new Promise((r) => {
+            window.__mock.cancel = () => {
+              window['_' + ch.id]({ index: 0, message: { type: 'done', explanation: '', html: null, assets: [], error: { code: 'ai.cancelled' } } });
+              r();
+            };
+          });
+          return null;
+        }
         await new Promise((r) => setTimeout(r, 30));
         window['_' + ch.id]({ index: 0, message: { type: 'delta', text: reply } });
         window['_' + ch.id]({ index: 1, message: { type: 'done', explanation: reply, html: null, assets: [], error: null } });

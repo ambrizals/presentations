@@ -46,6 +46,13 @@
     "editHint": "Boleh mengubah presentasi bila diminta",
     "editTip": "Ubah: boleh mengubah presentasi bila diminta"
   },
+  "resend": "Kirim ulang",
+  "stopTip": "Batalkan dan kembalikan prompt ke kotak untuk diubah",
+  "cancelSend": "Batalkan prompt",
+  "cancelSendTip": "Batalkan dan ubah prompt ini",
+  "fork": "Fork prompt",
+  "forkTip": "Salin prompt ini ke kotak untuk dikirim sebagai varian baru (riwayat tidak berubah)",
+  "resendTip": "Kirim ulang prompt terakhir tanpa diubah",
   "stop": "Hentikan",
   "send": "Kirim",
   "sendTip": "Kirim (Enter)",

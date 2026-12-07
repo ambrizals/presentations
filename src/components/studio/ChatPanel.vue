@@ -25,6 +25,10 @@ const props = defineProps<{
   summary: ThreadSummary | null;
   compacting: boolean;
   flash: string | null;
+  /** Prompt yang baru dibatalkan; dikembalikan ke textbox (menimpa isinya). */
+  draft: { text: string; mode: ChatMode; seq: number } | null;
+  /** Indeks prompt terakhir yang bisa dikirim ulang (-1 bila tidak ada). */
+  resendIndex: number;
   /** Dipanggil sebelum kirim; `false` membatalkan dan teks yang diketik dipertahankan. */
   beforeSend?: () => Promise<boolean>;
   context: { tokens: number; budget: number; percent: number; summarized: number; active: number; canCompact: boolean };
@@ -32,6 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   send: [text: string, mode: ChatMode];
   stop: [];
+  resend: [];
   undo: [item: ChatItem];
   "thread-select": [id: string];
   "thread-create": [];
@@ -43,7 +48,7 @@ const emit = defineEmits<{
   model: [name: string];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { openSettings } = useSettingsModal();
 const input = ref("");
 
@@ -75,6 +80,30 @@ function grow() {
   el.style.height = Math.min(el.scrollHeight, 160) + "px";
 }
 watch(input, () => nextTick(grow));
+const isoTime = (ts: number) => new Date(ts).toISOString();
+/** Hari ini: jam saja; hari lain: tanggal singkat + jam, dalam bahasa aktif. */
+function stamp(ts: number) {
+  const d = new Date(ts);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(locale.value, sameDay ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" }).format(d);
+}
+const fullStamp = (ts: number) => new Intl.DateTimeFormat(locale.value, { dateStyle: "full", timeStyle: "medium" }).format(new Date(ts));
+
+/** Isi textbox (menimpa isinya), pakai mode yang sama, lalu fokus. */
+function fill(text: string, m: ChatMode) {
+  input.value = text;
+  mode.value = m;
+  nextTick(() => {
+    grow();
+    area.value?.focus();
+  });
+}
+watch(
+  () => props.draft?.seq,
+  () => props.draft && fill(props.draft.text, props.draft.mode),
+);
+/** Fork: salin prompt lama ke textbox untuk dikirim sebagai varian baru; riwayat tidak berubah. */
+const fork = (m: ChatItem) => fill(m.text, m.mode ?? mode.value);
 const chips = computed(() =>
   mode.value === "ask"
     ? [t("chat.chips.ask1"), t("chat.chips.ask2"), t("chat.chips.ask3")]
@@ -156,7 +185,26 @@ watch(
           <div class="acts">
             <button v-if="m.applied && m.undoName && !m.undone" :disabled="busy" @click="emit('undo', m)">{{ t("chat.undoReply") }}</button>
             <span v-if="m.undone" class="muted">{{ t("chat.undone") }}</span>
-            <button v-if="m.retry && !busy" @click="emit('send', m.retry!, m.retryMode ?? mode)">{{ t("common.retry") }}</button>
+            <button
+              v-if="busy && m.role === 'user' && i === items.length - 1"
+              type="button" class="ico cancel" :title="t('chat.cancelSendTip')" :aria-label="t('chat.cancelSend')" @click="emit('stop')"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+            </button>
+            <button
+              v-if="m.role === 'user'"
+              type="button" class="ico" :title="t('chat.forkTip')" :aria-label="t('chat.fork')" @click="fork(m)"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="6" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="18" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2" /><path d="M18 8v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8M12 11v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            </button>
+            <button
+              v-if="m.role === 'user' && i === resendIndex && !busy && !needsSetup"
+              type="button" class="ico" :title="t('chat.resendTip')" :aria-label="t('chat.resend')" @click="emit('resend')"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <button v-if="m.retry && !busy" @click="i === items.length - 1 && resendIndex >= 0 ? emit('resend') : emit('send', m.retry!, m.retryMode ?? mode)">{{ t("common.retry") }}</button>
+            <time v-if="m.ts" class="ts" :datetime="isoTime(m.ts)" :title="fullStamp(m.ts)">{{ stamp(m.ts) }}</time>
           </div>
         </div>
       </template>
@@ -215,7 +263,7 @@ watch(
           :aria-label="t('chat.mode')"
           :title="mode === 'ask' ? t('chat.modes.askTip') : t('chat.modes.editTip')"
         />
-        <button v-if="busy" type="button" class="icon" :title="t('chat.stop')" :aria-label="t('chat.stop')" @click="emit('stop')">
+        <button v-if="busy" type="button" class="icon stop" :title="t('chat.stopTip')" :aria-label="t('chat.stop')" @click="emit('stop')">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
         </button>
         <button v-else type="submit" class="icon send" :title="t('chat.sendTip')" :aria-label="t('chat.send')" :disabled="!input.trim() || needsSetup">
@@ -244,6 +292,7 @@ watch(
 .errtext { color: #d93025; }
 .acts { display: flex; gap: 6px; margin-top: 6px; }
 .acts:empty { display: none; }
+.acts .ts { margin-left: auto; align-self: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .acts button { padding: 2px 8px; font-size: 12px; }
 .muted { color: var(--muted); font-size: 12px; }
 .live .dots { display: inline-flex; gap: 4px; align-items: center; height: 1.2em; }
@@ -264,6 +313,10 @@ watch(
 .modelbox { flex: 1; min-width: 70px; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; }
+.icon.stop { background: var(--accent); border: 1.5px solid var(--accent); color: var(--accent-fg, #fff); }
+.icon.stop:hover { filter: brightness(1.1); }
+.acts .ico { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 7px; }
+.acts .ico.cancel:hover { color: var(--danger, #e5484d); border-color: var(--danger, #e5484d); }
 .icon.send { background: transparent; border: 1.5px solid var(--accent); color: var(--accent); }
 .icon.send:hover:not(:disabled) { background: var(--accent-soft); }
 .icon.send:disabled { background: transparent; border-color: transparent; color: var(--muted); opacity: .6; }

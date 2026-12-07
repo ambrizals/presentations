@@ -5,6 +5,8 @@ export interface ChatItem {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** Waktu pesan dibuat (ms epoch); kosong pada pesan lama yang tersimpan sebelum fitur ini. */
+  ts?: number;
   /** Pesan galat; item ini tidak dikirim ke model. */
   error?: string;
   /** Catatan sistem (mis. pemadatan gagal); tampil netral dan tidak dikirim ke model. */

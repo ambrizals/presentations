@@ -778,11 +778,51 @@ pub async fn list_models(s: &AiSettings) -> AppResult<Vec<String>> {
 #[derive(Default)]
 pub struct AiJobs(pub Mutex<HashMap<String, futures_util::future::AbortHandle>>);
 
+impl AiJobs {
+    /// Daftarkan pekerjaan SEBELUM pekerjaan awal (baca deck, pengaturan) agar Stop yang datang lebih
+    /// awal tetap berefek: pekerjaan yang dibungkus `Abortable` dengan registrasi ini langsung batal.
+    pub fn register(&self, request_id: &str) -> futures_util::future::AbortRegistration {
+        let (handle, reg) = futures_util::future::AbortHandle::new_pair();
+        self.0.lock().unwrap().insert(request_id.to_string(), handle);
+        reg
+    }
+
+    pub fn finish(&self, request_id: &str) {
+        self.0.lock().unwrap().remove(request_id);
+    }
+
+    pub fn cancel(&self, request_id: &str) {
+        if let Some(h) = self.0.lock().unwrap().remove(request_id) {
+            h.abort();
+        }
+    }
+}
+
 // ---------------------------------------------------------------- tests
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancel_before_work_starts_aborts_the_job() {
+        use futures_util::future::{pending, Abortable};
+        let jobs = AiJobs::default();
+        let reg = jobs.register("r1");
+        jobs.cancel("r1"); // Stop datang saat pekerjaan awal masih berjalan
+        let out = tauri::async_runtime::block_on(Abortable::new(pending::<()>(), reg));
+        assert!(out.is_err(), "pekerjaan yang dibatalkan lebih awal harus langsung berhenti");
+        assert!(jobs.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn finish_removes_the_job_and_cancel_of_unknown_id_is_a_no_op() {
+        let jobs = AiJobs::default();
+        let _reg = jobs.register("r2");
+        jobs.finish("r2");
+        assert!(jobs.0.lock().unwrap().is_empty());
+        jobs.cancel("nope");
+    }
     use tempfile::tempdir;
 
     fn ev(data: &str) -> SseEvent {

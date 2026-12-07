@@ -46,6 +46,13 @@
     "editHint": "May change the presentation when you ask",
     "editTip": "Edit: may change the presentation when you ask"
   },
+  "resend": "Resend",
+  "stopTip": "Cancel and move the prompt back to the box to edit it",
+  "cancelSend": "Cancel prompt",
+  "cancelSendTip": "Cancel and edit this prompt",
+  "fork": "Fork prompt",
+  "forkTip": "Copy this prompt into the box to send a variation (the history stays as it is)",
+  "resendTip": "Send the last prompt again without changes",
   "stop": "Stop",
   "send": "Send",
   "sendTip": "Send (Enter)",

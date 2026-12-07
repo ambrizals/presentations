@@ -343,21 +343,31 @@ async fn ai_generate(
     lang: Option<String>,
     on_event: Channel<AiEvent>,
 ) -> AppResult<()> {
-    let current = deck::read(&decks, &id)?;
+    // Daftar lebih dulu agar Stop yang masuk selama persiapan di bawah tetap membatalkan permintaan.
+    let reg = jobs.register(&request_id);
+    let current = match deck::read(&decks, &id) {
+        Ok(c) => c,
+        Err(e) => {
+            jobs.finish(&request_id);
+            return Err(e);
+        }
+    };
     let settings = load_ai_settings(&app);
     let messages = ai::build_messages(&history, &prompt, &current.html, mode, summary.as_deref());
     let system = ai::system_prompt(lang.as_deref().unwrap_or("en"));
 
     let ch = on_event.clone();
-    let (work, handle) = futures_util::future::abortable(async move {
-        ai::stream_chat(&settings, &system, &messages, |t| {
-            let _ = ch.send(AiEvent::Delta { text: t.to_string() });
-        })
-        .await
-    });
-    jobs.0.lock().unwrap().insert(request_id.clone(), handle);
+    let work = futures_util::future::Abortable::new(
+        async move {
+            ai::stream_chat(&settings, &system, &messages, |t| {
+                let _ = ch.send(AiEvent::Delta { text: t.to_string() });
+            })
+            .await
+        },
+        reg,
+    );
     let outcome = work.await;
-    jobs.0.lock().unwrap().remove(&request_id);
+    jobs.finish(&request_id);
 
     let done = |explanation: String, html: Option<String>, assets: Vec<String>, error: Option<AppError>| {
         let _ = on_event.send(AiEvent::Done { explanation, html, assets, error });
@@ -389,9 +399,7 @@ async fn ai_compact(app: AppHandle, summary: Option<String>, messages: Vec<ai::C
 
 #[tauri::command]
 fn ai_cancel(jobs: State<ai::AiJobs>, request_id: String) {
-    if let Some(h) = jobs.0.lock().unwrap().remove(&request_id) {
-        h.abort();
-    }
+    jobs.cancel(&request_id);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

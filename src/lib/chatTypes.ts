@@ -1,3 +1,5 @@
+import type { AiReport } from "@/lib/aiReport";
+
 /** Tipe bersama untuk chat, thread (sesi chat), dan ringkasan konteks. */
 /** Id mode AI: `ask`, `edit`, atau id mode custom buatan user. */
 export type ChatMode = string;
@@ -46,6 +48,8 @@ export interface ChatItem {
   mode?: ChatMode;
   /** Hasil AI yang diterapkan ke file. */
   applied?: boolean;
+  /** Laporan perubahan (ringkasan, daftar slide, saran); ditampilkan di tampilan AI. */
+  report?: AiReport;
   /** Perubahan yang menunggu Terapkan atau Tolak. */
   pending?: PendingChange;
   /** Nama snapshot sebelum hasil ini, untuk Urungkan. */

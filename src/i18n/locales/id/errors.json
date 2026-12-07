@@ -110,6 +110,8 @@
     "too_many_modes": "Mode AI custom maksimal 12.",
     "permission_denied": "Mode ini tidak mengizinkan perubahan pada {what}, jadi tidak ada yang diubah. Pilih mode lain atau atur izin mode ini di Pengaturan.",
     "meta_invalid": "Metadata deck dari AI bukan objek JSON yang valid. Tidak ada yang diubah.",
+    "html_trailing": "Balasan menaruh konten tambahan setelah </html> penutup, yang akan tergambar menimpa slide. Tidak ada yang diubah. Silakan minta lagi.",
+    "asset_missing": "Balasan merujuk file yang tidak ada: {path}. Tidak ada yang diubah. Silakan minta lagi (AI lupa menyertakan file-nya) atau impor file lewat Sisipkan › Media.",
     "no_pending": "Tidak ada perubahan tertunda untuk diterapkan. Silakan minta lagi.",
     "unreadable_response": "Respons penyedia AI tidak dapat dibaca.",
     "provider_error": "Penyedia AI melaporkan error{suffix}",

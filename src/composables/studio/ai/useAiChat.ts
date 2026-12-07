@@ -8,6 +8,8 @@ import { errorText, type CodedError } from "@/lib/errors";
 import {
   CONTEXT_BUDGET, contextTokens, entriesAfter, estimateTokens, needsCompaction, planCompaction, trimToBudget,
 } from "@/lib/context";
+import { buildReport } from "@/lib/aiReport";
+import { slideDiff } from "@/lib/slideDiff";
 import type { useThreads } from "./useThreads";
 
 export type { ChatItem, ChatMode } from "@/lib/chatTypes";
@@ -36,6 +38,8 @@ interface DeckHandle {
   /** Pastikan disk memuat semua perubahan (bertanya bila auto save mati); `false` = batal. */
   ensureSaved: () => Promise<boolean>;
   adoptHtml: (html: string) => void;
+  /** Isi index.html saat ini; dipakai untuk membandingkan sebelum/sesudah balasan AI. */
+  html?: { readonly value: string };
 }
 
 /**
@@ -77,6 +81,8 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   /** Teks jawaban yang sedang "diketik" (null bila tidak ada generate berjalan). */
   const live = ref<string | null>(null);
   let raw = "";
+  /** Tahap balasan yang sedang berjalan: menunggu model atau sedang menulis perubahan (setelah penjelasan). */
+  const stage = ref<"waiting" | "writing">("waiting");
   let target = "";
   let raf = 0;
   let drainWaiters: (() => void)[] = [];
@@ -97,6 +103,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   }
   function startTyping() {
     raw = target = "";
+    stage.value = "waiting";
     live.value = "";
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(tick);
@@ -236,6 +243,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     const userItem: ChatItem = { id: uid(), ts: Date.now(), role: "user", text, mode };
     items.value.push(userItem);
     persist();
+    const before = deck.html?.value ?? "";
     const rid = (requestId = uid());
     const changes = canChange(aiModes.permissionsOf(mode));
     try {
@@ -245,6 +253,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
           if (ev.type === "delta") {
             raw += ev.text;
             target = visibleText(raw, changes);
+            if (changes && /(^|\n)```(html|file:|meta)/i.test(raw)) stage.value = "writing";
             return;
           }
           if (ev.error?.code === "ai.cancelled") {
@@ -267,6 +276,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
             stopTyping();
             items.value.push({
               id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation,
+              report: buildReport(ev.explanation, ev.html ? slideDiff(before, ev.html) : [], ev.assets, !!ev.meta),
               pending: { requestId: rid, html: !!ev.html, assets: ev.assets, meta: !!ev.meta, state: "waiting" },
             });
           } else {
@@ -278,6 +288,7 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
             items.value.push({
               id: uid(), ts: Date.now(), role: "assistant", text: (ev.explanation || t("chat.notices.done")) + extra,
               applied: true, undoName,
+              report: buildReport(ev.explanation, ev.html ? slideDiff(before, ev.html) : [], ev.assets, !!ev.meta),
             });
           }
           resolve();
@@ -365,5 +376,5 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     clearTimeout(flashTimer);
   });
 
-  return { items, busy, live, compacting, flash, context, summary, draft, resendIndex, send, resend, cancel, undo, applyPending, discardPending, compact: () => compact(false).catch(() => false), undoCompact };
+  return { items, busy, live, stage, compacting, flash, context, summary, draft, resendIndex, send, resend, cancel, undo, applyPending, discardPending, compact: () => compact(false).catch(() => false), undoCompact };
 }

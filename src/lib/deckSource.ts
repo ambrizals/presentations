@@ -19,7 +19,8 @@ type El = DefaultTreeAdapterMap["element"];
 type Doc = DefaultTreeAdapterMap["document"];
 
 export interface Ref { slide: number; path: number[] }
-export interface SlideInfo { index: number; id: string | null; title: string; hasMedia: boolean }
+/** `sig`: isi slide tanpa spasi berlebih, hanya untuk membandingkan dua versi deck (lihat `slideDiff.ts`). */
+export interface SlideInfo { index: number; id: string | null; title: string; hasMedia: boolean; sig?: string }
 export interface ThemeVar { name: string; value: string; kind: "color" | "font" | "other" }
 
 export type Op =
@@ -239,7 +240,9 @@ export function parseDeck(html: string): { slides: SlideInfo[]; theme: ThemeVar[
       if (["img", "video", "audio"].includes(e.tagName)) hasMedia = true;
     });
     if (!title) title = norm(textOf(s, true)).slice(0, 40);
-    return { index, id: s.attrs.find((a) => a.name === "id")?.value ?? null, title, hasMedia };
+    const l = s.sourceCodeLocation;
+    const sig = l ? html.slice(l.startOffset, l.endOffset).replace(/\s+/g, " ").replace(/> /g, ">").replace(/ </g, "<").trim() : undefined;
+    return { index, id: s.attrs.find((a) => a.name === "id")?.value ?? null, title, hasMedia, sig };
   });
   const theme: ThemeVar[] = [];
   walk(doc, (e) => {

@@ -11,6 +11,8 @@
 | `slideTitle.ts` | Display title of a slide (falls back to a translated "Slide N"). |
 | `slideUrl.ts` | Builds `slide://localhost/<id>/<file>` URLs (Windows variant), with `?mode=` and `#hash`. |
 | `context.ts` | Token estimate, context budget, trimming, and `planCompaction` for conversation compaction. |
+| `slideDiff.ts` | `slideDiff(before, after)`: which slides were added, changed or removed between two versions of `index.html` (read only; matched by `id`, else title). Feeds the AI reply report and the review card. |
+| `aiReport.ts` | `splitReply` / `buildReport`: turns an AI explanation into the report shown in the AI view: warm summary, an optional lead line and 1-4 next-step suggestions (the trailing bullet list), plus the slide changes. Falls back to plain text when the format does not match. |
 | `chatTypes.ts` | Types for chat items, threads and summaries. |
 | `threadTitle.ts` | Thread title tokens (`@untitled`, `@legacy`) and their translated display. |
 | `time.ts` | `timeAgo` with `Intl.RelativeTimeFormat` in the active language. |

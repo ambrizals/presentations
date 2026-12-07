@@ -24,7 +24,7 @@ Presentation Studio is a desktop app (Tauri v2: Rust backend + Vue 3 webview) fo
 
 ## Source of truth
 
-The Studio has two views (title bar switch, remembered per deck in `localStorage["studio.view"]`, Ctrl/Cmd+1 and +2): **Design** (editor) and **AI** (chat beside a large view-only preview). The chat stays mounted in both, so a running stream and the draft survive a switch.
+The Studio has two views (title bar switch, remembered per deck in `localStorage["studio.view"]`, Ctrl/Cmd+1 and +2): **Design** (editor) and **AI** (chat beside a large view-only preview). The chat stays mounted in both, so a running stream and the draft survive a switch. In the AI view a reply that changed the deck is shown as a report (warm summary, clickable list of added/updated/removed slides computed on the client from the before/after `index.html`, and next-step chips parsed from the trailing bullets of the explanation; the system prompt asks the model for exactly that shape).
 
 `<deck>/index.html` on disk is the only source of truth. The AI, the code editor, the visual editor and any external editor all end up writing that file; the preview loads it from disk through the `slide://` protocol. Exception: with **Auto save turned off** for a presentation (Studio title bar, stored per deck in `localStorage`, default on), unsaved edits live only in an in-memory **draft** (`deck_draft_set`) that the Studio's preview and thumbnails read via `?draft=1`; nothing touches disk until Save (Cmd/Ctrl+S). The Viewer always reads the saved file, so presenting, running the AI and restoring history first ask to save. Before an AI or restore write, the previous content is snapshotted to `<deck>/.studio/history/` (30 kept; rapid manual autosaves are throttled to one snapshot per 30 s).
 

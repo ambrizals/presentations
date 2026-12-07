@@ -526,3 +526,58 @@ fn custom_directive_lists_what_is_allowed_and_cannot_be_loosened_by_instructions
     assert!(msgs[0].content.contains("MODE: CUSTOM"));
     assert!(system_prompt("en").contains("```meta"));
 }
+
+#[test]
+fn asset_refs_finds_quoted_and_css_references_only() {
+    let html = r#"<img src="assets/a.svg"><div style="background:url(assets/b.png?v=1)"></div><p>see assets/c.png</p><script>var x = 'assets/' + n;</script><img src='assets/a.svg'>"#;
+    assert_eq!(asset_refs(html), vec!["assets/a.svg", "assets/b.png"]);
+}
+
+#[test]
+fn apply_reply_rejects_html_pointing_to_a_missing_asset_and_changes_nothing() {
+    let root = tempdir().unwrap();
+    let decks = Decks::default();
+    let id = crate::deck::test_support::create_registered(&decks, root.path(), "Uji Aset", "en");
+    let before = deck_files::read(&decks, &id).unwrap().html;
+    let p = AiMode::edit().permissions;
+    let html = HTML.replace("</html>", "<img src=\"assets/chart.svg\"></html>");
+    // Model menyebut file tetapi tidak mengeluarkan blok `file:`.
+    let missing = parse_reply(&format!("x\n```html\n{html}\n```"));
+    let err = apply_reply(&decks, &id, missing, Some("end_turn"), &p).unwrap_err();
+    assert_eq!(err.code, "ai.asset_missing");
+    assert_eq!(deck_files::read(&decks, &id).unwrap().html, before);
+    // Dengan blok `file:` yang menyertainya, diterapkan.
+    let ok = parse_reply(&format!("x\n```html\n{html}\n```\n```file:assets/chart.svg\n<svg/>\n```"));
+    assert!(apply_reply(&decks, &id, ok, Some("end_turn"), &p).is_ok());
+    // File yang sudah ada di disk (mis. diimpor user) boleh dirujuk tanpa dikirim ulang.
+    let again = parse_reply(&format!("x\n```html\n{}\n```", html.replace("</html>", "<!--2--></html>")));
+    assert!(apply_reply(&decks, &id, again, Some("end_turn"), &p).is_ok());
+}
+
+#[test]
+fn unclosed_html_fence_followed_by_a_file_block_does_not_swallow_the_file() {
+    // Persis kasus nyata: model menulis </html> lalu langsung ```file: tanpa menutup blok html.
+    let text = format!("ok\n```html\n{HTML}\n```file:assets/chart.svg\n<svg/>\n```");
+    let r = parse_reply(&text);
+    assert!(!r.html.as_deref().unwrap().contains("<svg"), "svg leaked into index.html");
+    assert_eq!(r.files.len(), 1);
+    assert_eq!(r.files[0].path, "assets/chart.svg");
+    assert_eq!(r.files[0].content.trim(), "<svg/>");
+    assert!(validate_html(&r, Some("end_turn")).is_ok());
+    // Juga untuk meta setelah html yang tidak ditutup.
+    let r = parse_reply(&format!("```html\n{HTML}\n```meta\n{{\"title\":\"Z\"}}\n```"));
+    assert!(!r.html.as_deref().unwrap().contains("title\":"));
+    assert_eq!(r.meta.as_deref().map(str::trim), Some("{\"title\":\"Z\"}"));
+}
+
+#[test]
+fn html_with_content_after_the_closing_tag_is_rejected() {
+    let r = parse_reply(&format!("```html\n{HTML}\n<svg width=\"800\"/>\n```"));
+    assert_eq!(validate_html(&r, Some("end_turn")).unwrap_err().code, "ai.html_trailing");
+}
+
+#[test]
+fn system_prompt_asks_for_a_warm_report_with_next_step_bullets() {
+    let sys = system_prompt("en");
+    assert!(sys.contains("warm report") && sys.contains("next steps") && sys.contains("BEFORE the first fenced block"));
+}

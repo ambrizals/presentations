@@ -49,7 +49,23 @@ pub fn parse_reply(text: &str) -> Reply {
                 }
             }
             Some((kind, body, opener)) => {
-                if trimmed == "```" {
+                // Model lupa menutup blok html/meta lalu langsung membuka blok `file:`/`meta`: anggap blok itu tertutup di sini,
+                // jika tidak isi file ikut tertelan ke index.html.
+                let reopened = matches!(kind, Block::Html | Block::Meta)
+                    && (trimmed.starts_with("```file:") || (trimmed.eq_ignore_ascii_case("```meta") && !matches!(kind, Block::Meta)));
+                if reopened {
+                    match kind {
+                        Block::Html => reply.html = Some(std::mem::take(body)),
+                        _ => reply.meta = Some(std::mem::take(body)),
+                    }
+                    let info = trimmed.trim_start_matches("```").trim();
+                    let next = if info.eq_ignore_ascii_case("meta") && reply.meta.is_none() {
+                        Block::Meta
+                    } else {
+                        Block::File(info.strip_prefix("file:").unwrap_or("").trim().to_string())
+                    };
+                    open = Some((next, String::new(), line.to_string()));
+                } else if trimmed == "```" {
                     match kind {
                         Block::Html => reply.html = Some(std::mem::take(body)),
                         Block::Meta => reply.meta = Some(std::mem::take(body)),
@@ -93,13 +109,38 @@ pub fn validate_html(reply: &Reply, stop: Option<&str>) -> AppResult<()> {
         return Err(AppError::new("ai.no_html"));
     };
     let lower = html.to_ascii_lowercase();
-    if !lower.contains("</html>") {
+    let Some(end) = lower.rfind("</html>") else {
         return Err(AppError::new("ai.html_incomplete"));
+    };
+    // Apa pun setelah </html> (mis. markup SVG yang tertelan) dirender browser sebagai konten dan menimpa slide.
+    if !lower[end + "</html>".len()..].trim().is_empty() {
+        return Err(AppError::new("ai.html_trailing"));
     }
     if !(lower.contains("class=\"slide") || lower.contains("class='slide")) {
         return Err(AppError::new("ai.no_slide"));
     }
     Ok(())
+}
+
+/// Path `assets/...` yang dirujuk HTML (atribut `src`/`href`, `url(...)` di CSS), tanpa duplikat.
+/// Hanya rujukan yang diawali tanda kutip atau kurung; rujukan yang disusun skrip (`+`, `$`, `{`) dilewati.
+pub fn asset_refs(html: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let bytes = html.as_bytes();
+    let mut from = 0;
+    while let Some(i) = html[from..].find("assets/") {
+        let at = from + i;
+        from = at + "assets/".len();
+        if at == 0 || !matches!(bytes[at - 1], b'"' | b'\'' | b'(') {
+            continue;
+        }
+        let end = html[at..].find(|c: char| matches!(c, '"' | '\'' | ')' | '?' | '#') || c.is_whitespace()).map_or(html.len(), |e| at + e);
+        let path = &html[at..end];
+        if path.len() > "assets/".len() && !path.contains(['+', '$', '{']) && !out.iter().any(|p| p == path) {
+            out.push(path.to_string());
+        }
+    }
+    out
 }
 
 /// Batas ukuran meta.json hasil AI.

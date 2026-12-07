@@ -105,5 +105,23 @@
     "applied": "Applied",
     "rejected": "Rejected",
     "expired": "No longer available. Ask again."
+  },
+  "report": {
+    "changes": "What changed",
+    "added": "Added",
+    "changed": "Updated",
+    "removed": "Removed",
+    "slide": "Slide {n}: {title}",
+    "slideRemoved": "{title}",
+    "show": "Show this slide",
+    "assets": "Files created: {files}",
+    "meta": "Deck info updated",
+    "noSlides": "No slides were changed.",
+    "next": "What would you like to do next?",
+    "more": "and {n} more"
+  },
+  "status": {
+    "waiting": "Reading your request…",
+    "writing": "Writing the changes to your slides…"
   }
 }

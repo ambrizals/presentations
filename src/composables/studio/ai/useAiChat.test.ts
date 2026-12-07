@@ -270,3 +270,75 @@ describe("modes and review first", () => {
     expect(item.pending).toBeUndefined();
   });
 });
+
+describe("report", () => {
+  const deckHtml = (...slides: string[]) => `<html><body><div id="stage">${slides.join("")}</div></body></html>`;
+  const s = (id: string, body: string) => `<section class="slide" id="${id}"><h2>${id}</h2><p>${body}</p></section>`;
+
+  function withHtml(html: string) {
+    const thread = ref<any>({ items: [], summary: null, summaryPrev: null });
+    const threads = { items: computed(() => thread.value.items as ChatItem[]), thread, touch: vi.fn() } as any;
+    const deck = { ensureSaved: vi.fn(async () => true), adoptHtml: vi.fn(), html: { value: html } };
+    return { chat: useAiChat(() => "deck", deck, threads), deck };
+  }
+
+  it("builds a report with the changed slides and next-step suggestions", async () => {
+    const before = deckHtml(s("a", "1"), s("b", "2"));
+    const after = deckHtml(s("a", "1"), s("b", "baru"), s("c", "tambahan"));
+    h.generate = (_a, ch) => {
+      ch.onmessage({ type: "done", explanation: "Aku tambah satu slide.\n\nLangkah berikutnya:\n- Tambah grafik\n- Ganti tema", html: after, assets: ["assets/x.svg"], applied: true, error: null });
+      return null;
+    };
+    const { chat } = withHtml(before);
+    await chat.send("tambah slide", "edit");
+    const item = chat.items.value[chat.items.value.length - 1];
+    expect(item.report).toMatchObject({
+      summary: "Aku tambah satu slide.",
+      lead: "Langkah berikutnya",
+      suggestions: ["Tambah grafik", "Ganti tema"],
+      assets: ["assets/x.svg"],
+      meta: false,
+    });
+    expect(item.report!.changes).toEqual([
+      { kind: "changed", index: 1, title: "b" },
+      { kind: "added", index: 2, title: "c" },
+    ]);
+    // Teks asli tetap utuh untuk konteks model.
+    expect(item.text).toContain("Tambah grafik");
+  });
+
+  it("has no report for a plain answer", async () => {
+    h.generate = answer("Jawabannya begini.");
+    const { chat } = withHtml("<html></html>");
+    await chat.send("apa itu slide?", "ask");
+    expect(chat.items.value[chat.items.value.length - 1].report).toBeUndefined();
+  });
+
+  it("a held reply carries the report too, so the review card can list the slides", async () => {
+    const after = deckHtml(s("a", "1"), s("z", "baru"));
+    h.generate = (_a, ch) => {
+      ch.onmessage({ type: "done", explanation: "Siap.", html: after, assets: [], applied: false, error: null });
+      return null;
+    };
+    const { chat } = withHtml(deckHtml(s("a", "1")));
+    await chat.send("tambah", "edit");
+    const item = chat.items.value[chat.items.value.length - 1];
+    expect(item.pending?.state).toBe("waiting");
+    expect(item.report!.changes).toEqual([{ kind: "added", index: 1, title: "z" }]);
+  });
+
+  it("reports the writing stage once a fenced block starts streaming", async () => {
+    const { chat } = withHtml("<html></html>");
+    let seen: string[] = [];
+    h.generate = async (_a, ch) => {
+      ch.onmessage({ type: "delta", text: "Halo, aku mulai.\n" });
+      seen.push(chat.stage.value);
+      ch.onmessage({ type: "delta", text: "```html\n<html>" });
+      seen.push(chat.stage.value);
+      ch.onmessage({ type: "done", explanation: "Halo", html: null, assets: [], error: null });
+      return null;
+    };
+    await chat.send("buat", "edit");
+    expect(seen).toEqual(["waiting", "writing"]);
+  });
+});

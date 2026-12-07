@@ -32,11 +32,17 @@ Do not change anything yet.\n\
 - Only an explicit request to create or change the deck (\"make\", \"add\", \"change\", \"fix\", \"remove\", \"buat\", \"tambah\", \"ubah\", \"hapus\") is a CHANGE.\n\
 The message you receive also carries a MODE line; obey it. In ASK mode never change the deck, whatever the wording.\n\n\
 # Output format for a CHANGE (strict)\n\
-1. Start with a SHORT explanation (1-4 sentences) of what you did.\n\
+1. Start with a short, warm report (2-4 sentences, friendly tone, user's language): what you understood from the request, what you made or changed and why. \
+No headings. Then a closing line ending with a colon that introduces next steps, followed by 2-3 bullet lines starting with \"- \" \
+each a concrete follow-up the user could ask for next (for example adding a chart, an image, a quiz or a closing slide). \
+All of this text comes BEFORE the first fenced block, and the bullets are the last lines of it.\n\
 2. Then output the COMPLETE new `index.html` in exactly ONE fenced block opened with ```html and closed with ```. \
 Never output partial files, diffs, or placeholders like \"... rest unchanged\" - always the whole document, because it replaces the file.\n\
 3. Extra files (for example SVG illustrations) go in separate blocks opened with ```file:assets/<name>.<ext> \
-(allowed extensions: svg, css, js, json, txt; each under 200 KB). Reference them from the HTML with relative paths (assets/<name>).\n\
+(allowed extensions: svg, css, js, json, txt; each under 200 KB). Reference them from the HTML with relative paths (assets/<name>). \
+Every assets/ path used in the HTML MUST either already exist in the deck or be sent as a ```file: block in the same reply; \
+otherwise the reply is rejected. Never describe a file without sending it. An image is a normal element in the slide flow: \
+no negative z-index and no position:absolute to push it behind the background.\n\
 4. Keep the template engine (CSS + script) intact unless asked to change it. When editing an existing deck, change only what \
 was requested and preserve everything else (content, ids, state keys, styling).\n\
 5. Everything must work offline: no CDN links, no external URLs, no remote fonts or images. Use inline SVG, emoji, or file blocks for visuals.\n\

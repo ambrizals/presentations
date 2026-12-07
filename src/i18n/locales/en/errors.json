@@ -110,6 +110,8 @@
     "too_many_modes": "You can create at most 12 custom AI modes.",
     "permission_denied": "This mode does not allow changing {what}, so nothing was changed. Pick another mode or adjust this mode's permissions in Settings.",
     "meta_invalid": "The AI's deck metadata is not a valid JSON object. Nothing was changed.",
+    "html_trailing": "The reply put extra content after the closing </html>, which would draw over the slides. Nothing was changed. Please ask again.",
+    "asset_missing": "The reply points to a file that does not exist: {path}. Nothing was changed. Ask again (the AI forgot to include the file) or import the file with Insert › Media.",
     "no_pending": "There is no pending change to apply any more. Ask again.",
     "unreadable_response": "The provider's response could not be read.",
     "provider_error": "The AI provider reported an error{suffix}",

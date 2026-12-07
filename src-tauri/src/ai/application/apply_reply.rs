@@ -1,9 +1,10 @@
 //! Use case: validasi balasan terhadap izin mode, simpan aset dan meta, lalu tulis index.html (dengan snapshot).
 
 use crate::ai::domain::modes::Permissions;
-use crate::ai::domain::reply::{Reply, validate_reply};
+use crate::ai::domain::reply::{asset_refs, Reply, validate_reply};
 use crate::ai::infrastructure::pending::PendingStore;
 use crate::deck::application::{assets as deck_assets, files as deck_files};
+use crate::deck::infrastructure::file_store::deck_dir;
 use crate::library::infrastructure::decks_registry::Decks;
 use crate::shared::error::{AppError, AppResult};
 
@@ -19,6 +20,7 @@ pub struct Applied {
 /// Gagal validasi = tidak ada yang berubah.
 pub fn apply_reply(decks: &Decks, id: &str, reply: Reply, stop: Option<&str>, perms: &Permissions) -> AppResult<Applied> {
     let meta = validate_reply(&reply, stop, perms)?;
+    ensure_assets_exist(decks, id, &reply)?;
     let assets = deck_assets::write_assets(decks, id, &reply.files)?;
     if let Some(m) = &meta {
         deck_files::update_meta(decks, id, m)?;
@@ -27,6 +29,20 @@ pub fn apply_reply(decks: &Decks, id: &str, reply: Reply, stop: Option<&str>, pe
         deck_files::write(decks, id, html, "ai")?;
     }
     Ok(Applied { html: reply.html, assets, meta })
+}
+
+/// HTML tidak boleh merujuk `assets/...` yang tidak ada: tidak di disk dan tidak dikirim dalam balasan ini.
+/// Tanpa pemeriksaan ini gambar rusak diam-diam (model sering menyebut file tetapi lupa mengeluarkan blok `file:`).
+fn ensure_assets_exist(decks: &Decks, id: &str, reply: &Reply) -> AppResult<()> {
+    let Some(html) = &reply.html else { return Ok(()) };
+    let dir = deck_dir(decks, id)?;
+    for r in asset_refs(html) {
+        let sent = reply.files.iter().any(|f| f.path == r);
+        if !sent && (r.contains("..") || !dir.join(&r).is_file()) {
+            return Err(AppError::new("ai.asset_missing").with("path", &r));
+        }
+    }
+    Ok(())
 }
 
 /// Terapkan balasan yang tadi ditahan untuk ditinjau. Divalidasi ulang; entri habis setelah dipakai.

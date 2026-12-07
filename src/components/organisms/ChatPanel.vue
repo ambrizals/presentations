@@ -9,6 +9,7 @@ import ContextMeter from "@/components/molecules/ContextMeter.vue";
 import type { Preset } from "@/composables/shared/useAiConfig";
 import ModelPicker from "@/components/molecules/ModelPicker.vue";
 import { renderMarkdown } from "@/lib/markdown";
+import AiReport from "@/components/molecules/AiReport.vue";
 import MenuSelect from "@/components/atoms/MenuSelect.vue";
 import { useSettingsModal } from "@/composables/shared/useSettingsModal";
 
@@ -34,6 +35,10 @@ const props = defineProps<{
   resendIndex: number;
   /** Dipanggil sebelum kirim; `false` membatalkan dan teks yang diketik dipertahankan. */
   beforeSend?: () => Promise<boolean>;
+  /** "ai": balasan yang mengubah deck tampil sebagai laporan (ringkasan, perubahan, saran). */
+  variant?: "design" | "ai";
+  /** Tahap balasan yang sedang berjalan, untuk status yang bermakna di tampilan AI. */
+  stage?: "waiting" | "writing";
   context: { tokens: number; budget: number; percent: number; summarized: number; active: number; canCompact: boolean };
 }>();
 const emit = defineEmits<{
@@ -43,6 +48,7 @@ const emit = defineEmits<{
   undo: [item: ChatItem];
   "apply-pending": [item: ChatItem];
   "discard-pending": [item: ChatItem];
+  "goto-slide": [index: number];
   "thread-select": [id: string];
   "thread-create": [];
   "thread-rename": [id: string, title: string];
@@ -205,7 +211,8 @@ watch(
         </div>
         <p v-if="m.notice" class="notice">{{ m.notice }}</p>
         <div v-else class="msg" :class="[m.role, { err: m.error, summarized: summary && i < summary.upto }]">
-          <div v-if="m.text && m.role === 'assistant' && !m.error" class="md" v-html="renderMarkdown(m.text)" />
+          <AiReport v-if="variant === 'ai' && m.report && !m.error" :report="m.report" :busy="busy" @goto="emit('goto-slide', $event)" @suggest="fill($event, mode)" />
+          <div v-else-if="m.text && m.role === 'assistant' && !m.error" class="md" v-html="renderMarkdown(m.text)" />
           <p v-else-if="m.text">{{ m.text }}</p>
           <p v-if="m.error" class="errtext">{{ m.error }}</p>
           <div v-if="m.pending" class="pending">
@@ -214,6 +221,7 @@ watch(
               <li v-if="m.pending.html">{{ t("chat.pending.html") }}</li>
               <li v-if="m.pending.assets.length">{{ t("chat.pending.assets", { files: m.pending.assets.join(", ") }) }}</li>
               <li v-if="m.pending.meta">{{ t("chat.pending.meta") }}</li>
+              <li v-for="c in m.report?.changes ?? []" :key="`${c.kind}-${c.index}-${c.title}`">{{ t(`chat.report.${c.kind}`) }}: {{ c.title }}</li>
             </ul>
             <div v-if="m.pending.state === 'waiting'" class="pendacts">
               <button class="primary" :disabled="busy" @click="emit('apply-pending', m)">{{ t("chat.pending.apply") }}</button>
@@ -260,6 +268,7 @@ watch(
       </div>
       <div v-if="busy" class="msg assistant live" aria-live="polite">
         <div v-if="live" class="md typing" v-html="renderMarkdown(live)" />
+        <p v-if="variant === 'ai' && busy && (stage === 'writing' || !live)" class="status" role="status">{{ t(`chat.status.${stage ?? 'waiting'}`) }}</p>
         <span v-else class="dots" :aria-label="t('chat.waiting')"><i /><i /><i /></span>
       </div>
     </div>
@@ -334,6 +343,7 @@ watch(
 .acts .ts { margin-left: auto; align-self: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .acts button { padding: 2px 8px; font-size: 12px; }
 .muted { color: var(--muted); font-size: 12px; }
+.status { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
 .pending { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--accent); border-radius: 8px; display: grid; gap: 6px; font-size: 12.5px; }
 .pending p { margin: 0; }
 .pendhead { font-weight: 650; }

@@ -8,6 +8,7 @@ const q = (sel) => c.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
 const visible = (sel) => c.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none'; })()`);
 const width = (sel) => c.eval(`Math.round(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().width)`);
 const swBtn = (i) => c.eval(`document.querySelectorAll('.view-switch button')[${i}].click(); 0`);
+const count = (sel) => c.eval(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
 const key = (k, extra = "") => c.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: true, metaKey: true, bubbles: true, cancelable: true${extra} })); 0`);
 try {
   await api("__reset"); await api("__reset_prefs"); await api("app_set_language", { language: "id" });
@@ -62,6 +63,28 @@ try {
   // 6. Tampilan lain untuk deck lain tidak ikut berubah
   const other = await c.eval(`localStorage.getItem('studio.view')`);
   ok("pilihan disimpan per deck", other.includes("belajar-variabel") && !other.includes("kedua"), other);
+
+  // 7. Laporan balasan di tampilan AI (bukan sekadar "selesai"): ringkasan, daftar perubahan, saran
+  await c.eval(`window.__mock.done = { explanation: 'Aku menyusun dua slide pengantar yang ringan.\\n\\nLangkah berikutnya:\\n- Tambah slide kuis\\n- Ganti warna tema', html: '<html><body><div id="stage"><section class="slide" id="intro"><h2>Pengantar</h2></section><section class="slide" id="isi"><h2>Isi</h2></section></div></body></html>', assets: [], applied: true }; 0`);
+  await c.eval(`(() => { const ta=document.querySelector('.composer textarea'); ta.value='buat pengantar'; ta.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await c.sleep(150);
+  await c.eval(`document.querySelector('.composer button[aria-label="Kirim"]').click(); 0`); await c.sleep(1800);
+  ok("AI: balasan tampil sebagai laporan", await q(".msg .report"));
+  const rep = await c.eval(`document.querySelector('.msg .report')?.innerText ?? ''`);
+  ok("laporan memuat ringkasan hangat dari AI", rep.includes("Aku menyusun dua slide pengantar"), rep);
+  ok("laporan mendaftar slide yang ditambah", (await count(".report .changes li.added")) === 2, await count(".report .changes li.added"));
+  ok("slide yang berubah bisa diklik", (await count(".report .changes li.added button.link")) === 2);
+  ok("ada kalimat penutup dan dua chip saran", rep.includes("Langkah berikutnya") && (await count(".report .next .chip")) === 2, rep);
+  ok("butir saran tidak muncul dobel di teks ringkasan", !(await c.eval(`document.querySelector('.report .md').innerText`)).includes("Tambah slide kuis"));
+  await c.shot(dir + "/ai-report.png");
+  await c.eval(`document.querySelector('.report .next .chip').click(); 0`); await c.sleep(200);
+  ok("klik chip mengisi kotak input", (await c.eval(`document.querySelector('.composer textarea').value`)) === "Tambah slide kuis");
+  await c.eval(`document.querySelector('.report .changes button.link').click(); 0`); await c.sleep(300);
+  // Di Design, balasan tetap berupa teks biasa
+  await swBtn(0); await c.sleep(1000);
+  ok("Design: tidak memakai laporan, teks asli tetap tampil", !(await q(".msg .report")) && (await c.eval(`document.querySelector('.msg:last-of-type .md, .msg .md')?.innerText ?? ''`)).length > 0);
+  await c.eval(`window.__mock.done = null; 0`);
+  await api("__reset_deck");
 
   ok("tanpa galat konsol", c.logs.filter((l) => l.startsWith("[exception]") || l.includes("Vue warn")).length === 0, c.logs.filter((l) => l.startsWith("[exception]") || l.includes("Vue warn")).join("|"));
   console.log(res.join("\n"));

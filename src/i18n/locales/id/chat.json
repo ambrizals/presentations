@@ -105,5 +105,23 @@
     "applied": "Sudah diterapkan",
     "rejected": "Ditolak",
     "expired": "Sudah tidak tersedia. Silakan minta lagi."
+  },
+  "report": {
+    "changes": "Yang berubah",
+    "added": "Ditambah",
+    "changed": "Diperbarui",
+    "removed": "Dihapus",
+    "slide": "Slide {n}: {title}",
+    "slideRemoved": "{title}",
+    "show": "Tampilkan slide ini",
+    "assets": "File dibuat: {files}",
+    "meta": "Info deck diperbarui",
+    "noSlides": "Tidak ada slide yang berubah.",
+    "next": "Mau lanjut ke mana?",
+    "more": "dan {n} lainnya"
+  },
+  "status": {
+    "waiting": "Membaca permintaanmu…",
+    "writing": "Menuliskan perubahan ke slide…"
   }
 }

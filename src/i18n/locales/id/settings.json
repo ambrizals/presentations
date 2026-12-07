@@ -3,7 +3,8 @@
   "label": "Pengaturan",
   "tabs": {
     "general": "Umum",
-    "ai": "Konfigurasi AI"
+    "ai": "Konfigurasi AI",
+    "modes": "Mode AI"
   },
   "general": {
     "title": "Umum",
@@ -37,5 +38,36 @@
     "modelsFallbackError": "{error} (memakai daftar bawaan)",
     "privacy": "Isi presentasi dan perintah Anda dikirim ke penyedia yang dipilih.",
     "connected": "Terhubung ke {url} dengan model {model}"
+  },
+  "modes": {
+    "title": "Mode AI",
+    "intro": "Mode menentukan apa yang boleh dilakukan AI saat Anda mengirim prompt. Tanya dan Ubah sudah bawaan; buat mode sendiri dengan izin yang Anda mau.",
+    "builtin": "Bawaan",
+    "new": "Mode baru",
+    "edit": "Ubah",
+    "removeTitle": "Hapus mode",
+    "removeConfirm": "Hapus mode \"{name}\"?",
+    "limit": "Maksimal {n} mode custom.",
+    "formNew": "Mode baru",
+    "formEdit": "Ubah mode",
+    "name": "Nama",
+    "namePlaceholder": "mis. Hanya tampilan",
+    "description": "Deskripsi (opsional)",
+    "descriptionPlaceholder": "Tampil di bawah nama mode pada chat",
+    "permissions": "Izin",
+    "perm": {
+      "slides": "Ubah slide",
+      "slidesHint": "Boleh menulis ulang index.html.",
+      "assets": "Tulis file aset",
+      "assetsHint": "Boleh membuat atau mengganti file css, js, svg, json, dan txt di assets/.",
+      "meta": "Ubah info presentasi",
+      "metaHint": "Boleh mengganti meta.json (judul, deskripsi, penulis…).",
+      "review": "Tinjau sebelum diterapkan",
+      "reviewHint": "Perubahan ditahan sampai Anda menekan Terapkan atau Tolak."
+    },
+    "instructions": "Instruksi tambahan (opsional)",
+    "instructionsPlaceholder": "mis. Selalu pakai palet biru dan putih dan jaga teks tetap singkat.",
+    "instructionsHint": "Ditambahkan ke prompt; tidak bisa menimpa izin di atas",
+    "counter": "{n}/{max}"
   }
 }

@@ -97,7 +97,7 @@ Contexts: `deck` (one presentation on disk), `library` (history, `Decks` registr
 
 1. `useAiChat.send` builds the history from the active thread (only messages after the summary, trimmed to the token budget; compacting first when above 90 %).
 2. `ai_generate` (Rust) builds the system prompt (authoring guide + template + rules), appends the current `index.html` to the newest message, streams the reply over a `Channel`, then decides: a plain answer, or a change that is validated and written (`ai::decide` / `ai::apply_reply`).
-3. In **Ask** mode nothing is ever applied, whatever the model returns. In **Edit** mode the model decides whether the message is a question or a change.
+3. The chat **mode** (built-in `ask`/`edit` or a custom one from Settings > AI modes) carries **permissions**: change slides (`index.html`), write `assets/`, change `meta.json`, review before applying. Rust resolves the mode id to its permissions (the webview never sends them). A mode with no change permission (Ask) never applies anything; otherwise the model decides question vs change, and a reply touching anything outside the permissions is rejected whole (`ai.permission_denied`). With *review first* the validated reply is held in `PendingStore` until `ai_apply_pending` / `ai_discard_pending`.
 4. The frontend types the explanation into the chat while hiding the HTML block, then adopts the new HTML (preview reload, undo entry, snapshot for "Undo").
 
 See [`editing-pipeline.md`](editing-pipeline.md) for the visual editor and [`security.md`](security.md) for the trust model.

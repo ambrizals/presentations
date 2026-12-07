@@ -72,16 +72,23 @@ Conversations ("threads") are chat sessions stored per presentation in `<deck>/.
 | `ai_clear_key` | `provider` | – | |
 | `ai_test` | `settings` | `{ base_url, model }` | Small non-streaming request; the frontend builds the "Connected to…" sentence. |
 | `ai_list_models` | `settings` | `string[]` | Calls the provider's `/models`; filters out non-text models. |
-| `ai_generate` | `id`, `requestId`, `history`, `prompt`, `mode`, `summary?`, `lang?`, `onEvent` | – | Streams over a `Channel`; see below. `mode` is `ask` or `edit`. |
+| `ai_generate` | `id`, `requestId`, `history`, `prompt`, `mode`, `summary?`, `lang?`, `onEvent` | – | Streams over a `Channel`; see below. `mode` is a mode id (`ask`, `edit` or a custom id); Rust resolves its permissions, the webview never sends them. Unknown id → `ai.mode_unknown`. |
 | `ai_compact` | `summary?`, `messages` | summary text | Summarizes older turns (cumulative with the previous summary). |
 | `ai_cancel` | `requestId` | – | Aborts a running `ai_generate`. |
+| `ai_modes_get` | – | `AiMode[]` | Built-in `ask` and `edit` followed by the custom modes. `AiMode = { id, name, description, permissions: { edit_slides, write_assets, edit_meta, review_first }, instructions, builtin }`. |
+| `ai_modes_set` | `custom` | `AiMode[]` | Validates and saves the custom modes (id slug, name ≤ 40, description ≤ 160, instructions ≤ 2000, max 12; `ask`/`edit` ids refused) under the separate `ai_modes` store key. Returns the full list. |
+| `ai_apply_pending` | `id`, `requestId` | `{ html, assets, meta }` | Applies the reply held by a `review_first` mode (re-validated, single use). `ai.no_pending` if it expired or was replaced. |
+| `ai_discard_pending` | `id`, `requestId` | – | Drops the held reply; nothing is written. |
 
 ### `ai_generate` channel events
 
 `onEvent` receives objects tagged by `type`:
 
 - `{ "type": "delta", "text": "..." }`: a streamed chunk of the raw model reply.
-- `{ "type": "done", "explanation": "...", "html": "..."|null, "assets": ["assets/x.svg"], "error": AppError|null }`: sent exactly once. `html` is the new `index.html` **already written to disk** (with a snapshot); `null` for plain answers (Ask mode, questions) or on error. On error the deck is left untouched.
+- `{ "type": "done", "explanation": "...", "html": "..."|null, "assets": ["assets/x.svg"], "meta": "..."|null, "applied": bool, "error": AppError|null }`: sent exactly once.
+  - `applied: true`: the change is **already written to disk**. `html` is the new `index.html` (written with a snapshot) or `null` when the reply only touched assets/meta; `meta` is the new `meta.json` text if it changed.
+  - `applied: false` with `html`/`assets`/`meta` set: the mode has `review_first`, the validated reply is **held** in memory and nothing is written until `ai_apply_pending`.
+  - Plain answers (Ask, read-only modes, questions) and errors have `html: null`. A reply that goes beyond the mode's permissions fails whole with `ai.permission_denied`; on any error the deck is left untouched.
 
 ## App settings
 

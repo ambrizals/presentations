@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
     compact: (() => "ringkasan") as (args: Record<string, any>, ch: any) => Promise<unknown> | unknown,
     channel: null as any,
     release: (() => {}) as () => void,
+    apply: (() => ({ html: null, assets: [], meta: null })) as (args: Record<string, any>) => unknown,
   };
 });
 const calls = h.calls;
@@ -30,6 +31,8 @@ vi.mock("@tauri-apps/api/core", () => ({
       h.release(); // `ai_generate` kembali setelah mengirim `done`
       return null;
     }
+    if (cmd === "ai_apply_pending") return h.apply(args);
+    if (cmd === "ai_discard_pending") return null;
     if (cmd === "deck_history") return [];
     throw new Error("unexpected " + cmd);
   },
@@ -38,10 +41,10 @@ vi.mock("vue", async (orig) => ({ ...(await orig<typeof import("vue")>()), onBef
 vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 0) as unknown as number);
 vi.stubGlobal("cancelAnimationFrame", (h: number) => clearTimeout(h));
 
-import { useAiChat } from "./useAiChat";
+import { useAiChat, visibleText } from "./useAiChat";
 import type { ChatItem } from "@/lib/chatTypes";
 
-const user = (text: string, mode: "ask" | "edit" = "edit"): ChatItem => ({ id: "u" + text, role: "user", text, mode });
+const user = (text: string, mode = "edit"): ChatItem => ({ id: "u" + text, role: "user", text, mode });
 const bot = (text: string): ChatItem => ({ id: "a" + text, role: "assistant", text });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
@@ -187,5 +190,83 @@ describe("resend", () => {
     await chat.resend();
     expect(chat.items.value.map((i) => i.text)).toEqual(["a", "b"]);
     expect(generated()).toHaveLength(0);
+  });
+});
+
+describe("visibleText", () => {
+  it("shows everything for a mode that cannot change the deck", () => {
+    expect(visibleText("Begini:\n```html\n<p>x</p>\n```", false)).toContain("```html");
+  });
+  it("hides html, file and meta blocks (even half-typed) for a mode that can change the deck", () => {
+    expect(visibleText("Siap.\n```html\n<p>", true)).toBe("Siap.");
+    expect(visibleText("Siap.\n```file:assets/a.css\nx", true)).toBe("Siap.");
+    expect(visibleText("Siap.\n```meta\n{", true)).toBe("Siap.");
+    expect(visibleText("Siap.\n```me", true)).toBe("Siap.");
+    expect(visibleText("Contoh:\n```text\nx\n```", true)).toContain("```text");
+  });
+});
+
+describe("modes and review first", () => {
+  const held = (extra: Record<string, unknown> = {}): Handler => (_a, ch) => {
+    ch.onmessage({ type: "done", explanation: "Saya ubah judulnya.", html: "<html>baru</html>", assets: ["assets/a.css"], meta: null, applied: false, error: null, ...extra });
+    return null;
+  };
+
+  it("sends the chosen mode id to Rust", async () => {
+    const { chat } = setup();
+    await chat.send("halo", "hanya-css");
+    expect(generated()[0].args.mode).toBe("hanya-css");
+  });
+
+  it("holds a review-first reply: nothing is adopted until Apply", async () => {
+    h.generate = held();
+    const { chat, deck } = setup();
+    await chat.send("ganti judul", "edit");
+    const item = chat.items.value.at(-1)!;
+    expect(item.pending).toMatchObject({ html: true, assets: ["assets/a.css"], meta: false, state: "waiting" });
+    expect(item.applied).toBeUndefined();
+    expect(deck.adoptHtml).not.toHaveBeenCalled();
+
+    h.apply = () => ({ html: "<html>baru</html>", assets: ["assets/a.css"], meta: null });
+    await chat.applyPending(item);
+    expect(calls.find((c) => c.cmd === "ai_apply_pending")?.args).toMatchObject({ id: "deck", requestId: item.pending!.requestId });
+    expect(deck.adoptHtml).toHaveBeenCalledWith("<html>baru</html>");
+    expect(item.pending!.state).toBe("applied");
+    expect(item.applied).toBe(true);
+  });
+
+  it("Reject discards without adopting anything, and a second click does nothing", async () => {
+    h.generate = held();
+    const { chat, deck } = setup();
+    await chat.send("ganti judul", "edit");
+    const item = chat.items.value.at(-1)!;
+    await chat.discardPending(item);
+    expect(item.pending!.state).toBe("rejected");
+    expect(deck.adoptHtml).not.toHaveBeenCalled();
+    await chat.applyPending(item);
+    expect(calls.some((c) => c.cmd === "ai_apply_pending")).toBe(false);
+  });
+
+  it("marks the change expired when Rust no longer holds it, and shows the error", async () => {
+    h.generate = held();
+    const { chat, deck } = setup();
+    await chat.send("ganti judul", "edit");
+    const item = chat.items.value.at(-1)!;
+    h.apply = () => { throw { code: "ai.no_pending", params: {} }; };
+    await chat.applyPending(item);
+    expect(item.pending!.state).toBe("expired");
+    expect(deck.adoptHtml).not.toHaveBeenCalled();
+    expect(chat.items.value.at(-1)!.error).toBeTruthy();
+  });
+
+  it("an assets-only reply that was applied does not touch the editor html", async () => {
+    h.generate = held({ html: null, applied: true });
+    const { chat, deck } = setup();
+    await chat.send("tambah css", "hanya-css");
+    const item = chat.items.value.at(-1)!;
+    expect(deck.adoptHtml).not.toHaveBeenCalled();
+    expect(item.applied).toBe(true);
+    expect(item.undoName).toBeUndefined();
+    expect(item.pending).toBeUndefined();
   });
 });

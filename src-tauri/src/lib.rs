@@ -22,6 +22,7 @@ pub fn run() {
         .manage(Decks::default())
         .manage(watcher::infrastructure::WatcherState::default())
         .manage(ai::infrastructure::jobs::AiJobs::default())
+        .manage(ai::infrastructure::pending::PendingStore::default())
         .register_uri_scheme_protocol("slide", |ctx, request| {
             let decks = ctx.app_handle().state::<Decks>();
             let range = request.headers().get("range").and_then(|v| v.to_str().ok());
@@ -74,7 +75,11 @@ pub fn run() {
             ai::interface::ai_list_models,
             ai::interface::ai_generate,
             ai::interface::ai_cancel,
-            ai::interface::ai_compact
+            ai::interface::ai_compact,
+            ai::interface::ai_modes_get,
+            ai::interface::ai_modes_set,
+            ai::interface::ai_apply_pending,
+            ai::interface::ai_discard_pending
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

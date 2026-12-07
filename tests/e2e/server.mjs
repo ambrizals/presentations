@@ -58,7 +58,11 @@ function inject(html, mode) {
 const MIME = { html: "text/html; charset=utf-8", png: "image/png", svg: "image/svg+xml", jpg: "image/jpeg", css: "text/css", js: "text/javascript" };
 const store = { index: new Map(), threads: new Map(), legacy: null, retired: false, failCompact: false, compactCalls: 0 };
 const prefs = { language: null };
-const state = { ai: { provider: "kilo", base_url: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free" }, keys: new Set() };
+const BUILTIN_MODES = [
+  { id: "ask", name: "Ask", description: "", instructions: "", builtin: true, permissions: { edit_slides: false, write_assets: false, edit_meta: false, review_first: false } },
+  { id: "edit", name: "Edit", description: "", instructions: "", builtin: true, permissions: { edit_slides: true, write_assets: true, edit_meta: false, review_first: false } },
+];
+const state = { modes: [], ai: { provider: "kilo", base_url: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free" }, keys: new Set() };
 const api = {
   __lib: () => LIB,
   // Menyerupai deck_open: folder harus berisi index.html; id = nama folder (di aplikasi nyata: hash path).
@@ -88,6 +92,7 @@ const api = {
     prefs.language = null;
     state.ai = { provider: "kilo", base_url: "https://api.kilo.ai/api/gateway", model: "kilo-auto/free" };
     state.keys.clear();
+    state.modes = [];
     return null;
   },
   __reset_deck: () => { resetDeck(); return null; },
@@ -119,6 +124,14 @@ const api = {
   ai_set_key: ({ provider }) => { state.keys.add(provider); return null; },
   ai_clear_key: ({ provider }) => { state.keys.delete(provider); return null; },
   ai_test: () => "Terhubung (mock)",
+  ai_modes_get: () => [...BUILTIN_MODES, ...state.modes],
+  ai_modes_set: ({ custom }) => {
+    if (custom.some((m) => !m.name?.trim())) throw { code: "ai.mode_invalid", params: { field: "name" } };
+    state.modes = custom.map((m) => ({ ...m, builtin: false }));
+    return [...BUILTIN_MODES, ...state.modes];
+  },
+  ai_apply_pending: () => ({ html: null, assets: [], meta: null }),
+  ai_discard_pending: () => null,
   ai_has_key: ({ provider }) => state.keys.has(provider),
   ai_list_models: () => ["kilo-auto/free"],
   state_load: () => ({}),

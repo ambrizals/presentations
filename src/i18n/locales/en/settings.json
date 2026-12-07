@@ -3,7 +3,8 @@
   "label": "Settings",
   "tabs": {
     "general": "General",
-    "ai": "AI configuration"
+    "ai": "AI configuration",
+    "modes": "AI modes"
   },
   "general": {
     "title": "General",
@@ -37,5 +38,36 @@
     "modelsFallbackError": "{error} (using the built-in list)",
     "privacy": "Your presentation content and prompts are sent to the selected provider.",
     "connected": "Connected to {url} with model {model}"
+  },
+  "modes": {
+    "title": "AI modes",
+    "intro": "A mode decides what the AI may do when you send a prompt. Ask and Edit are built in; create your own with the permissions you want.",
+    "builtin": "Built in",
+    "new": "New mode",
+    "edit": "Edit",
+    "removeTitle": "Delete mode",
+    "removeConfirm": "Delete the mode \"{name}\"?",
+    "limit": "Up to {n} custom modes.",
+    "formNew": "New mode",
+    "formEdit": "Edit mode",
+    "name": "Name",
+    "namePlaceholder": "e.g. Styling only",
+    "description": "Description (optional)",
+    "descriptionPlaceholder": "Shown under the mode name in the chat",
+    "permissions": "Permissions",
+    "perm": {
+      "slides": "Change slides",
+      "slidesHint": "May rewrite index.html.",
+      "assets": "Write asset files",
+      "assetsHint": "May create or replace css, js, svg, json and txt files in assets/.",
+      "meta": "Change deck info",
+      "metaHint": "May replace meta.json (title, description, author…).",
+      "review": "Review before applying",
+      "reviewHint": "Changes are held until you press Apply or Reject."
+    },
+    "instructions": "Extra instructions (optional)",
+    "instructionsPlaceholder": "e.g. Always use a blue and white palette and keep text short.",
+    "instructionsHint": "Added to the prompt; they cannot override the permissions above",
+    "counter": "{n}/{max}"
   }
 }

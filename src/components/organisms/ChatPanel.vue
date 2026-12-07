@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ChatItem, ChatMode } from "@/composables/studio/ai/useAiChat";
-import type { ThreadMeta, ThreadSummary } from "@/lib/chatTypes";
+import type { AiMode, ThreadMeta, ThreadSummary } from "@/lib/chatTypes";
+import { canChange } from "@/composables/shared/useAiModes";
 import ThreadMenu from "@/components/molecules/ThreadMenu.vue";
 import ContextMeter from "@/components/molecules/ContextMeter.vue";
 import type { Preset } from "@/composables/shared/useAiConfig";
@@ -20,6 +21,8 @@ const props = defineProps<{
   provider: string;
   model: string;
   models: string[];
+  /** Mode AI yang bisa dipilih: bawaan lalu custom. */
+  modes: AiMode[];
   threads: ThreadMeta[];
   activeThreadId: string;
   summary: ThreadSummary | null;
@@ -38,6 +41,8 @@ const emit = defineEmits<{
   stop: [];
   resend: [];
   undo: [item: ChatItem];
+  "apply-pending": [item: ChatItem];
+  "discard-pending": [item: ChatItem];
   "thread-select": [id: string];
   "thread-create": [];
   "thread-rename": [id: string, title: string];
@@ -54,15 +59,36 @@ const input = ref("");
 
 let saved: ChatMode = "edit";
 try {
-  if (localStorage.getItem("studio.chatMode") === "ask") saved = "ask";
+  saved = localStorage.getItem("studio.chatMode") || "edit";
 } catch {
   /* abaikan */
 }
 const mode = ref<ChatMode>(saved);
-const modeOptions = computed(() => [
-  { value: "ask", label: t("chat.modes.ask"), hint: t("chat.modes.askHint") },
-  { value: "edit", label: t("chat.modes.edit"), hint: t("chat.modes.editHint") },
-]);
+const current = computed(() => props.modes.find((m) => m.id === mode.value));
+/** Ringkas izin sebuah mode, mis. "Slide, File aset · Tinjau dulu". */
+function permissionSummary(m: AiMode) {
+  const p = m.permissions;
+  const parts = [p.edit_slides && t("chat.perms.slides"), p.write_assets && t("chat.perms.assets"), p.edit_meta && t("chat.perms.meta")].filter(Boolean);
+  if (!parts.length) return t("chat.perms.none");
+  return p.review_first ? `${parts.join(", ")} · ${t("chat.perms.review")}` : parts.join(", ");
+}
+const modeLabel = (m: AiMode) => (m.builtin ? t(`chat.modes.${m.id}`) : m.name);
+const modeHint = (m: AiMode) => (m.builtin ? t(`chat.modes.${m.id}Hint`) : m.description || permissionSummary(m));
+const modeOptions = computed(() => props.modes.map((m) => ({ value: m.id, label: modeLabel(m), hint: modeHint(m) })));
+const modeTip = computed(() => {
+  const m = current.value;
+  if (!m) return t("chat.mode");
+  return m.builtin ? t(`chat.modes.${m.id}Tip`) : `${m.name}: ${m.description || permissionSummary(m)}`;
+});
+/** Mode tanpa izin mengubah apa pun berperilaku seperti Ask (saran dan placeholder bertema tanya). */
+const readOnly = computed(() => (current.value ? !canChange(current.value.permissions) : false));
+// Mode yang dihapus di pengaturan: pilihan jatuh ke Edit (Rust juga menolak id yang tak dikenal).
+watch(
+  () => props.modes,
+  (list) => {
+    if (list.length && !list.some((m) => m.id === mode.value)) mode.value = "edit";
+  },
+);
 watch(mode, (m) => {
   try {
     localStorage.setItem("studio.chatMode", m);
@@ -105,7 +131,7 @@ watch(
 /** Fork: salin prompt lama ke textbox untuk dikirim sebagai varian baru; riwayat tidak berubah. */
 const fork = (m: ChatItem) => fill(m.text, m.mode ?? mode.value);
 const chips = computed(() =>
-  mode.value === "ask"
+  readOnly.value
     ? [t("chat.chips.ask1"), t("chat.chips.ask2"), t("chat.chips.ask3")]
     : [t("chat.chips.edit1"), t("chat.chips.edit2"), t("chat.chips.edit3"), t("chat.chips.edit4")],
 );
@@ -182,6 +208,19 @@ watch(
           <div v-if="m.text && m.role === 'assistant' && !m.error" class="md" v-html="renderMarkdown(m.text)" />
           <p v-else-if="m.text">{{ m.text }}</p>
           <p v-if="m.error" class="errtext">{{ m.error }}</p>
+          <div v-if="m.pending" class="pending">
+            <p class="pendhead">{{ t("chat.pending.title") }}</p>
+            <ul>
+              <li v-if="m.pending.html">{{ t("chat.pending.html") }}</li>
+              <li v-if="m.pending.assets.length">{{ t("chat.pending.assets", { files: m.pending.assets.join(", ") }) }}</li>
+              <li v-if="m.pending.meta">{{ t("chat.pending.meta") }}</li>
+            </ul>
+            <div v-if="m.pending.state === 'waiting'" class="pendacts">
+              <button class="primary" :disabled="busy" @click="emit('apply-pending', m)">{{ t("chat.pending.apply") }}</button>
+              <button :disabled="busy" @click="emit('discard-pending', m)">{{ t("chat.pending.reject") }}</button>
+            </div>
+            <span v-else class="muted">{{ t(`chat.pending.${m.pending.state}`) }}</span>
+          </div>
           <div class="acts">
             <button v-if="m.applied && m.undoName && !m.undone" :disabled="busy" @click="emit('undo', m)">{{ t("chat.undoReply") }}</button>
             <span v-if="m.undone" class="muted">{{ t("chat.undone") }}</span>
@@ -231,7 +270,7 @@ watch(
         v-model="input"
         rows="1"
         :disabled="needsSetup"
-        :placeholder="mode === 'ask' ? t('chat.placeholder.ask') : t('chat.placeholder.edit')"
+        :placeholder="readOnly ? t('chat.placeholder.ask') : t('chat.placeholder.edit')"
         @keydown="onKey"
         @input="grow"
       />
@@ -261,7 +300,7 @@ watch(
           :options="modeOptions"
           :min-width="220"
           :aria-label="t('chat.mode')"
-          :title="mode === 'ask' ? t('chat.modes.askTip') : t('chat.modes.editTip')"
+          :title="modeTip"
         />
         <button v-if="busy" type="button" class="icon stop" :title="t('chat.stopTip')" :aria-label="t('chat.stop')" @click="emit('stop')">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
@@ -295,6 +334,12 @@ watch(
 .acts .ts { margin-left: auto; align-self: center; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .acts button { padding: 2px 8px; font-size: 12px; }
 .muted { color: var(--muted); font-size: 12px; }
+.pending { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--accent); border-radius: 8px; display: grid; gap: 6px; font-size: 12.5px; }
+.pending p { margin: 0; }
+.pendhead { font-weight: 650; }
+.pending ul { margin: 0; padding-left: 1.2em; }
+.pendacts { display: flex; gap: 6px; }
+.pendacts button { padding: 3px 12px; font-size: 12px; }
 .live .dots { display: inline-flex; gap: 4px; align-items: center; height: 1.2em; }
 .live .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; animation: pulse 1.2s infinite ease-in-out; }
 .live .dots i:nth-child(2) { animation-delay: .15s; }

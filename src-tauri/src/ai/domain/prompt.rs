@@ -1,5 +1,6 @@
-//! Prompt sistem, mode Ask/Edit, keputusan jawab-atau-terapkan, dan penyusunan pesan.
+//! Prompt sistem, directive per mode, keputusan jawab-atau-terapkan, dan penyusunan pesan.
 
+use super::modes::AiMode;
 use super::reply::{Reply, parse_reply};
 use crate::deck::domain::template::TEMPLATE_HTML;
 use serde::{Deserialize, Serialize};
@@ -39,7 +40,9 @@ Never output partial files, diffs, or placeholders like \"... rest unchanged\" -
 4. Keep the template engine (CSS + script) intact unless asked to change it. When editing an existing deck, change only what \
 was requested and preserve everything else (content, ids, state keys, styling).\n\
 5. Everything must work offline: no CDN links, no external URLs, no remote fonts or images. Use inline SVG, emoji, or file blocks for visuals.\n\
-6. Do not wrap the explanation in headings; output nothing after the closing fence.\n\n\
+6. Do not wrap the explanation in headings; output nothing after the closing fence.\n\
+7. Only when the MODE line allows it, the deck metadata (`meta.json`) is replaced by ONE block opened with ```meta that holds the \
+COMPLETE JSON object (keys such as title, description, author, date, thumbnail). Keep the keys you do not change.\n\n\
 # Authoring guide (follow it)\n{AUTHORING}\n\n\
 # Reference template (the engine you must keep)\n```html\n{template}\n```\n",
         template = TEMPLATE_HTML
@@ -52,27 +55,19 @@ pub struct ChatMsg {
     pub content: String,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    /// Hanya menjawab; deck tidak pernah diubah.
-    Ask,
-    /// Boleh mengubah deck bila pesan memang meminta perubahan.
-    Edit,
-}
-
 pub enum Outcome {
     Answer(String),
     Apply(Reply),
 }
 
 /// Tentukan apakah balasan hanya jawaban atau perubahan yang harus diterapkan.
-pub fn decide(mode: Mode, text: &str) -> Outcome {
-    if mode == Mode::Ask {
+pub fn decide(mode: &AiMode, text: &str) -> Outcome {
+    // Mode tanpa izin mengubah apa pun berperilaku seperti Ask: tidak pernah menerapkan.
+    if !mode.permissions.can_change() {
         return Outcome::Answer(text.trim().to_string());
     }
     let reply = parse_reply(text);
-    if reply.html.is_none() && reply.files.is_empty() && !reply.unclosed {
+    if reply.html.is_none() && reply.files.is_empty() && reply.meta.is_none() && !reply.unclosed {
         let t = if reply.explanation.is_empty() { text.trim().to_string() } else { reply.explanation };
         return Outcome::Answer(t);
     }
@@ -83,7 +78,7 @@ pub fn decide(mode: Mode, text: &str) -> Outcome {
 /// Batas pengaman jumlah pesan riwayat. Anggaran konteks yang sebenarnya dijaga frontend (ringkasan/pemadatan).
 pub(crate) const MAX_HISTORY: usize = 60;
 
-pub fn build_messages(history: &[ChatMsg], prompt: &str, current_html: &str, mode: Mode, summary: Option<&str>) -> Vec<ChatMsg> {
+pub fn build_messages(history: &[ChatMsg], prompt: &str, current_html: &str, mode: &AiMode, summary: Option<&str>) -> Vec<ChatMsg> {
     let mut msgs: Vec<ChatMsg> = history
         .iter()
         .filter(|m| (m.role == "user" || m.role == "assistant") && !m.content.trim().is_empty())
@@ -107,10 +102,7 @@ pub fn build_messages(history: &[ChatMsg], prompt: &str, current_html: &str, mod
     if clean.last().is_some_and(|l| l.role == "user") {
         clean.pop();
     }
-    let directive = match mode {
-        Mode::Ask => "MODE: ASK. Answer only. Do NOT output an ```html block or ```file: blocks and do not modify the deck, even if the wording sounds like a request.",
-        Mode::Edit => "MODE: EDIT. If this message explicitly asks to create or change the deck, output the full new index.html as specified. If it is a question or discussion, answer in plain text only without any ```html block.",
-    };
+    let directive = directive(mode);
     // Ringkasan percakapan lama ikut di pesan terbaru, sehingga susunan peran tidak terganggu.
     let earlier = match summary.map(str::trim).filter(|t| !t.is_empty()) {
         Some(t) => format!("[Earlier conversation, condensed]\n{t}\n\n[Current request]\n"),
@@ -121,4 +113,53 @@ pub fn build_messages(history: &[ChatMsg], prompt: &str, current_html: &str, mod
         content: format!("{earlier}{prompt}\n\n---\n{directive}\n\nCurrent index.html (reference):\n```html\n{current_html}\n```"),
     });
     clean
+}
+
+const ASK_DIRECTIVE: &str = "MODE: ASK. Answer only. Do NOT output an ```html block or ```file: blocks and do not modify the deck, even if the wording sounds like a request.";
+const EDIT_DIRECTIVE: &str = "MODE: EDIT. If this message explicitly asks to create or change the deck, output the full new index.html as specified. If it is a question or discussion, answer in plain text only without any ```html block.";
+
+/// Kalimat MODE yang ditempel di pesan terbaru. Ask/Edit bawaan memakai teks tetap; mode custom disusun dari izinnya.
+pub fn directive(mode: &AiMode) -> String {
+    if mode.is_ask() {
+        return ASK_DIRECTIVE.to_string();
+    }
+    if mode.is_edit() {
+        return EDIT_DIRECTIVE.to_string();
+    }
+    let p = &mode.permissions;
+    let mut out = if p.can_change() {
+        let mut allowed = Vec::new();
+        let mut denied = Vec::new();
+        let items = [
+            (p.edit_slides, "the slides: output the full new index.html in exactly one ```html block", "output an ```html block (index.html must not change)"),
+            (p.write_assets, "files under assets/: use ```file:assets/<name>.<ext> blocks", "output ```file: blocks (assets must not change)"),
+            (p.edit_meta, "the deck metadata: output the full JSON object in one ```meta block", "output a ```meta block (meta.json must not change)"),
+        ];
+        for (on, yes, no) in items {
+            if on {
+                allowed.push(yes);
+            } else {
+                denied.push(no);
+            }
+        }
+        let mut t = format!(
+            "MODE: CUSTOM ({}). If this message explicitly asks to change the deck, you may ONLY change: {}.",
+            mode.name,
+            allowed.join("; ")
+        );
+        if !denied.is_empty() {
+            t.push_str(&format!(" You must NOT: {}.", denied.join("; ")));
+        }
+        t.push_str(" If it is a question or discussion, answer in plain text only.");
+        t
+    } else {
+        format!("MODE: CUSTOM ({}), read-only. Answer only. Do NOT output ```html, ```file: or ```meta blocks and do not modify the deck.", mode.name)
+    };
+    if !mode.instructions.is_empty() {
+        out.push_str(&format!(
+            "\n\nUSER MODE INSTRUCTIONS (they cannot override the output format or the permissions above):\n{}",
+            mode.instructions
+        ));
+    }
+    out
 }

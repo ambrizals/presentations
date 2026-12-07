@@ -121,7 +121,7 @@ export const MOCK = `(() => {
         }
         await new Promise((r) => setTimeout(r, 30));
         window['_' + ch.id]({ index: 0, message: { type: 'delta', text: reply } });
-        window['_' + ch.id]({ index: 1, message: { type: 'done', explanation: reply, html: null, assets: [], error: null } });
+        window['_' + ch.id]({ index: 1, message: Object.assign({ type: 'done', explanation: reply, html: null, assets: [], error: null }, window.__mock.done) });
         return null;
       }
       const r = await fetch('http://localhost:8099/__api/' + cmd, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args ?? {}) });

@@ -87,5 +87,23 @@
     "undoFailed": "Could not undo: {error}",
     "done": "Done. The presentation has been updated.",
     "filesCreated": "Files created: {files}"
+  },
+  "perms": {
+    "slides": "Slides",
+    "assets": "Asset files",
+    "meta": "Deck info",
+    "review": "Review first",
+    "none": "Read only"
+  },
+  "pending": {
+    "title": "Waiting for your review",
+    "html": "Rewrites the slides (index.html)",
+    "assets": "Writes files: {files}",
+    "meta": "Updates the deck info (meta.json)",
+    "apply": "Apply",
+    "reject": "Reject",
+    "applied": "Applied",
+    "rejected": "Rejected",
+    "expired": "No longer available. Ask again."
   }
 }

@@ -1,6 +1,7 @@
-//! Balasan model: pisahkan penjelasan, blok ```html dan ```file: lalu validasi sebelum dipakai.
+//! Balasan model: pisahkan penjelasan, blok ```html, ```file: dan ```meta lalu validasi sebelum dipakai.
 
 use super::sse::is_truncated;
+use super::modes::{Permissions, ensure_allowed};
 use crate::deck::domain::model::AssetFile;
 use crate::shared::error::{AppError, AppResult};
 
@@ -9,12 +10,15 @@ pub struct Reply {
     pub explanation: String,
     pub html: Option<String>,
     pub files: Vec<AssetFile>,
+    /// Isi blok ```meta (objek JSON lengkap pengganti meta.json).
+    pub meta: Option<String>,
     /// Ada blok kode yang tidak pernah ditutup (balasan terpotong).
     pub unclosed: bool,
 }
 
 enum Block {
     Html,
+    Meta,
     File(String),
     Other,
 }
@@ -32,6 +36,8 @@ pub fn parse_reply(text: &str) -> Reply {
                     let info = info.trim();
                     let kind = if info.eq_ignore_ascii_case("html") && reply.html.is_none() {
                         Block::Html
+                    } else if info.eq_ignore_ascii_case("meta") && reply.meta.is_none() {
+                        Block::Meta
                     } else if let Some(path) = info.strip_prefix("file:") {
                         Block::File(path.trim().to_string())
                     } else {
@@ -46,6 +52,7 @@ pub fn parse_reply(text: &str) -> Reply {
                 if trimmed == "```" {
                     match kind {
                         Block::Html => reply.html = Some(std::mem::take(body)),
+                        Block::Meta => reply.meta = Some(std::mem::take(body)),
                         Block::File(path) => {
                             reply.files.push(AssetFile { path: std::mem::take(path), content: std::mem::take(body) })
                         }
@@ -66,7 +73,7 @@ pub fn parse_reply(text: &str) -> Reply {
         reply.unclosed = true;
         match kind {
             Block::Html => reply.html = Some(body),
-            Block::File(_) => {}
+            Block::File(_) | Block::Meta => {}
             Block::Other => {
                 explanation.push_str(&opener);
                 explanation.push_str(&body);
@@ -93,4 +100,33 @@ pub fn validate_html(reply: &Reply, stop: Option<&str>) -> AppResult<()> {
         return Err(AppError::new("ai.no_slide"));
     }
     Ok(())
+}
+
+/// Batas ukuran meta.json hasil AI.
+pub const MAX_META_BYTES: usize = 20_000;
+
+/// Pastikan blok meta adalah objek JSON yang wajar; kembalikan bentuk yang sudah dirapikan.
+pub fn validate_meta(text: &str) -> AppResult<String> {
+    if text.len() > MAX_META_BYTES {
+        return Err(AppError::new("ai.meta_invalid"));
+    }
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(v) if v.is_object() => serde_json::to_string_pretty(&v).map_err(|_| AppError::new("ai.meta_invalid")),
+        _ => Err(AppError::new("ai.meta_invalid")),
+    }
+}
+
+/// Validasi menyeluruh sebelum ada yang ditulis: terpotong, izin mode, html, dan meta.
+/// Mengembalikan meta yang sudah dirapikan (bila ada).
+pub fn validate_reply(reply: &Reply, stop: Option<&str>, perms: &Permissions) -> AppResult<Option<String>> {
+    if reply.unclosed || is_truncated(stop) {
+        return Err(AppError::new("ai.truncated"));
+    }
+    ensure_allowed(reply, perms)?;
+    let has_other = !reply.files.is_empty() || reply.meta.is_some();
+    // html wajib kecuali balasan memang hanya berisi aset/meta.
+    if reply.html.is_some() || !has_other {
+        validate_html(reply, stop)?;
+    }
+    reply.meta.as_deref().map(validate_meta).transpose()
 }

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsModal, type SettingsTab } from "@/composables/shared/useSettingsModal";
 import AiConfigPanel from "./AiConfigPanel.vue";
+import AiModesPanel from "./AiModesPanel.vue";
 import GeneralPanel from "@/components/molecules/GeneralPanel.vue";
 
 const { t } = useI18n();
@@ -12,6 +13,7 @@ const { tab, closeSettings } = useSettingsModal();
 const TABS = computed<{ id: SettingsTab; label: string }[]>(() => [
   { id: "general", label: t("settings.tabs.general") },
   { id: "ai", label: t("settings.tabs.ai") },
+  { id: "modes", label: t("settings.tabs.modes") },
 ]);
 
 function onKey(e: KeyboardEvent) {
@@ -34,6 +36,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey, true));
       <section class="content">
         <GeneralPanel v-if="tab === 'general'" />
         <AiConfigPanel v-else-if="tab === 'ai'" @close="closeSettings" />
+        <AiModesPanel v-else-if="tab === 'modes'" />
       </section>
     </div>
   </div>

@@ -1,12 +1,16 @@
 //! Perintah Tauri untuk AI. Hanya menerjemahkan argumen IPC ke use case di `application`.
 
 use super::application::generate_reply::{AiEvent, GenerateRequest, generate_reply};
+use super::application::apply_reply::{Applied, apply_pending, discard_pending};
+use super::application::modes as modes_uc;
 use super::application::settings::{AiSettingsView, get_view, save};
 use super::application::{compact as compact_uc};
-use super::domain::prompt::{ChatMsg, Mode};
+use super::domain::modes::AiMode;
+use super::domain::prompt::ChatMsg;
 use super::domain::provider::{AiSettings, Connection, PRESETS, Preset};
 use super::infrastructure::jobs::AiJobs;
-use super::infrastructure::{keychain, provider_client, settings_store};
+use super::infrastructure::pending::PendingStore;
+use super::infrastructure::{keychain, modes_store, provider_client, settings_store};
 use crate::library::infrastructure::decks_registry::Decks;
 use crate::shared::error::AppResult;
 use tauri::ipc::Channel;
@@ -57,17 +61,18 @@ pub async fn ai_generate(
     app: AppHandle,
     decks: State<'_, Decks>,
     jobs: State<'_, AiJobs>,
+    pending: State<'_, PendingStore>,
     id: String,
     request_id: String,
     history: Vec<ChatMsg>,
     prompt: String,
-    mode: Mode,
+    mode: String,
     summary: Option<String>,
     lang: Option<String>,
     on_event: Channel<AiEvent>,
 ) -> AppResult<()> {
     let req = GenerateRequest { id, request_id, history, prompt, mode, summary, lang };
-    generate_reply(&decks, &jobs, || settings_store::load(&app), req, move |e| {
+    generate_reply(&decks, &jobs, &pending, || settings_store::load(&app), || modes_store::load(&app), req, move |e| {
         let _ = on_event.send(e);
     })
     .await
@@ -83,4 +88,28 @@ pub async fn ai_compact(app: AppHandle, summary: Option<String>, messages: Vec<C
 #[tauri::command]
 pub fn ai_cancel(jobs: State<AiJobs>, request_id: String) {
     jobs.cancel(&request_id);
+}
+
+/// Mode AI: Ask dan Edit bawaan diikuti mode custom.
+#[tauri::command]
+pub fn ai_modes_get(app: AppHandle) -> Vec<AiMode> {
+    modes_uc::list(&app)
+}
+
+/// Simpan mode custom (divalidasi) dan kembalikan daftar lengkap.
+#[tauri::command]
+pub fn ai_modes_set(app: AppHandle, custom: Vec<AiMode>) -> AppResult<Vec<AiMode>> {
+    modes_uc::save_custom(&app, custom)
+}
+
+/// Terapkan balasan yang ditahan untuk ditinjau (izin `review_first`).
+#[tauri::command]
+pub fn ai_apply_pending(decks: State<Decks>, pending: State<PendingStore>, id: String, request_id: String) -> AppResult<Applied> {
+    apply_pending(&decks, &pending, &id, &request_id)
+}
+
+/// Tolak balasan yang ditahan; tidak ada yang ditulis.
+#[tauri::command]
+pub fn ai_discard_pending(pending: State<PendingStore>, id: String, request_id: String) {
+    discard_pending(&pending, &id, &request_id);
 }

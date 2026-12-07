@@ -1,5 +1,33 @@
 /** Tipe bersama untuk chat, thread (sesi chat), dan ringkasan konteks. */
-export type ChatMode = "ask" | "edit";
+/** Id mode AI: `ask`, `edit`, atau id mode custom buatan user. */
+export type ChatMode = string;
+
+/** Apa yang boleh dilakukan AI pada satu mode (ditegakkan di Rust). */
+export interface Permissions {
+  edit_slides: boolean;
+  write_assets: boolean;
+  edit_meta: boolean;
+  review_first: boolean;
+}
+
+export interface AiMode {
+  id: string;
+  name: string;
+  description: string;
+  permissions: Permissions;
+  /** Instruksi tambahan dari user; tidak bisa melonggarkan format atau izin. */
+  instructions: string;
+  builtin: boolean;
+}
+
+/** Perubahan AI yang ditahan menunggu peninjauan (mode dengan izin "tinjau dulu"). */
+export interface PendingChange {
+  requestId: string;
+  html: boolean;
+  assets: string[];
+  meta: boolean;
+  state: "waiting" | "applied" | "rejected" | "expired";
+}
 
 export interface ChatItem {
   id: string;
@@ -18,6 +46,8 @@ export interface ChatItem {
   mode?: ChatMode;
   /** Hasil AI yang diterapkan ke file. */
   applied?: boolean;
+  /** Perubahan yang menunggu Terapkan atau Tolak. */
+  pending?: PendingChange;
   /** Nama snapshot sebelum hasil ini, untuk Urungkan. */
   undoName?: string;
   undone?: boolean;

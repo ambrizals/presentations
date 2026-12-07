@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type { ChatItem, ChatMode } from "@/lib/chatTypes";
+import { canChange, useAiModes } from "@/composables/shared/useAiModes";
 import { currentLocale, t } from "@/i18n";
 import { errorText, type CodedError } from "@/lib/errors";
 import {
@@ -13,7 +14,17 @@ export type { ChatItem, ChatMode } from "@/lib/chatTypes";
 
 type AiEvent =
   | { type: "delta"; text: string }
-  | { type: "done"; explanation: string; html: string | null; assets: string[]; error: CodedError | null };
+  | {
+      type: "done"; explanation: string; html: string | null; assets: string[]; meta?: string | null;
+      /** `false` = ditahan menunggu peninjauan; tidak ada (klien lama/tes) dianggap sudah diterapkan. */
+      applied?: boolean; error: CodedError | null;
+    };
+
+interface Applied {
+  html: string | null;
+  assets: string[];
+  meta: string | null;
+}
 
 interface Snapshot {
   name: string;
@@ -28,12 +39,12 @@ interface DeckHandle {
 }
 
 /**
- * Bagian balasan yang layak tampil di chat. Pada mode Ubah, dokumen HTML dan file aset yang
- * mengalir setelah penjelasan disembunyikan; hanya penjelasannya yang diketik.
+ * Bagian balasan yang layak tampil di chat. Pada mode yang boleh mengubah deck, dokumen HTML, file aset
+ * dan blok meta yang mengalir setelah penjelasan disembunyikan; hanya penjelasannya yang diketik.
  */
-export function visibleText(raw: string, mode: ChatMode): string {
-  if (mode === "ask") return raw;
-  const fence = raw.search(/(^|\n)```(html|file:)/i);
+export function visibleText(raw: string, changes: boolean): string {
+  if (!changes) return raw;
+  const fence = raw.search(/(^|\n)```(html|file:|meta)/i);
   if (fence >= 0) return raw.slice(0, fence).trimEnd();
   // Pagar yang baru separuh datang (mis. "``" atau "```ht") jangan sempat berkedip.
   const tail = raw.match(/(^|\n)(`{1,3})([a-z:]*)$/i);
@@ -42,7 +53,7 @@ export function visibleText(raw: string, mode: ChatMode): string {
     const head = raw.slice(0, raw.length - (tail[0].length - tail[1].length));
     // Di dalam blok kode biasa, "```" di ujung adalah penutup, bukan awal pagar html/file.
     const insideFence = (head.match(/(^|\n)```/g) ?? []).length % 2 === 1;
-    if (!insideFence && ("html".startsWith(word) || "file:".startsWith(word))) return head.trimEnd();
+    if (!insideFence && ("html".startsWith(word) || "file:".startsWith(word) || "meta".startsWith(word))) return head.trimEnd();
   }
   return raw;
 }
@@ -50,6 +61,7 @@ export function visibleText(raw: string, mode: ChatMode): string {
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnType<typeof useThreads>) {
+  const aiModes = useAiModes();
   /** Pesan thread aktif (array reaktif milik thread). */
   const items = threads.items;
   const compacting = ref(false);
@@ -109,6 +121,16 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
   const giveBack = (text: string, mode: ChatMode) => (draft.value = { text, mode, seq: ++draftSeq });
 
   const persist = () => threads.touch();
+
+  /** Snapshot sebelum hasil AI terakhir, untuk Urungkan (hanya index.html yang ikut dipulihkan). */
+  async function lastAiSnapshot(): Promise<string | undefined> {
+    try {
+      const h = await invoke<Snapshot[]>("deck_history", { id: id() });
+      return h.find((s) => s.source === "ai")?.name;
+    } catch {
+      return undefined; // riwayat tidak wajib
+    }
+  }
 
   const summary = computed(() => threads.thread.value?.summary ?? null);
 
@@ -215,13 +237,14 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     items.value.push(userItem);
     persist();
     const rid = (requestId = uid());
+    const changes = canChange(aiModes.permissionsOf(mode));
     try {
       const channel = new Channel<AiEvent>();
       const done = new Promise<void>((resolve) => {
         channel.onmessage = async (ev) => {
           if (ev.type === "delta") {
             raw += ev.text;
-            target = visibleText(raw, mode);
+            target = visibleText(raw, changes);
             return;
           }
           if (ev.error?.code === "ai.cancelled") {
@@ -233,19 +256,23 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
           } else if (ev.error) {
             stopTyping();
             items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation, error: errorText(ev.error), retry: text, retryMode: mode });
-          } else if (!ev.html) {
+          } else if (!ev.html && !ev.assets.length && !ev.meta) {
             // Jawaban/diskusi: tidak ada perubahan pada presentasi.
             await drain();
             stopTyping();
             items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation || t("chat.notices.noAnswer") });
+          } else if (ev.applied === false) {
+            // Mode "tinjau dulu": balasan tervalidasi ditahan di Rust; user memilih Terapkan atau Tolak.
+            await drain();
+            stopTyping();
+            items.value.push({
+              id: uid(), ts: Date.now(), role: "assistant", text: ev.explanation,
+              pending: { requestId: rid, html: !!ev.html, assets: ev.assets, meta: !!ev.meta, state: "waiting" },
+            });
           } else {
             await drain();
-            deck.adoptHtml(ev.html);
-            let undoName: string | undefined;
-            try {
-              const h = await invoke<Snapshot[]>("deck_history", { id: id() });
-              undoName = h.find((s) => s.source === "ai")?.name;
-            } catch { /* riwayat tidak wajib */ }
+            if (ev.html) deck.adoptHtml(ev.html);
+            const undoName = ev.html ? await lastAiSnapshot() : undefined;
             stopTyping();
             const extra = ev.assets.length ? `\n\n${t("chat.notices.filesCreated", { files: ev.assets.join(", ") })}` : "";
             items.value.push({
@@ -304,10 +331,39 @@ export function useAiChat(id: () => string, deck: DeckHandle, threads: ReturnTyp
     }
   }
 
+  /** Terapkan perubahan yang ditahan. Rust memvalidasi ulang; sekali pakai. */
+  async function applyPending(item: ChatItem) {
+    const p = item.pending;
+    if (!p || p.state !== "waiting" || busy.value) return;
+    try {
+      if (!(await deck.ensureSaved())) return; // index.html baru akan menimpa isi disk
+      const a = await invoke<Applied>("ai_apply_pending", { id: id(), requestId: p.requestId });
+      if (a.html) deck.adoptHtml(a.html);
+      if (a.html) item.undoName = await lastAiSnapshot();
+      item.applied = true;
+      p.state = "applied";
+    } catch (e) {
+      if ((e as CodedError | undefined)?.code === "ai.no_pending") p.state = "expired";
+      items.value.push({ id: uid(), ts: Date.now(), role: "assistant", text: "", error: errorText(e) });
+    }
+    persist();
+  }
+
+  /** Tolak perubahan yang ditahan; tidak ada yang ditulis. */
+  async function discardPending(item: ChatItem) {
+    const p = item.pending;
+    if (!p || p.state !== "waiting") return;
+    try {
+      await invoke("ai_discard_pending", { id: id(), requestId: p.requestId });
+    } catch { /* ditahan hanya di memori; tetap dianggap ditolak */ }
+    p.state = "rejected";
+    persist();
+  }
+
   onBeforeUnmount(() => {
     cancel();
     clearTimeout(flashTimer);
   });
 
-  return { items, busy, live, compacting, flash, context, summary, draft, resendIndex, send, resend, cancel, undo, compact: () => compact(false).catch(() => false), undoCompact };
+  return { items, busy, live, compacting, flash, context, summary, draft, resendIndex, send, resend, cancel, undo, applyPending, discardPending, compact: () => compact(false).catch(() => false), undoCompact };
 }

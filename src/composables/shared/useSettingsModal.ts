@@ -1,6 +1,6 @@
 import { ref } from "vue";
 
-export type SettingsTab = "general" | "ai";
+export type SettingsTab = "general" | "ai" | "modes";
 
 // State modul-level: modal dibuka dari title bar, pintasan, atau banner di panel chat.
 const open = ref(false);

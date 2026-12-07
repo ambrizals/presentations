@@ -26,6 +26,7 @@ import HistoryDialog from "@/components/organisms/HistoryDialog.vue";
 import { useAiChat } from "@/composables/studio/ai/useAiChat";
 import { useThreads } from "@/composables/studio/ai/useThreads";
 import { useAiConfig } from "@/composables/shared/useAiConfig";
+import { useAiModes } from "@/composables/shared/useAiModes";
 import { useSettingsModal } from "@/composables/shared/useSettingsModal";
 import { useDeck } from "@/composables/studio/deck/useDeck";
 import { useAutosave } from "@/composables/studio/deck/useAutosave";
@@ -59,6 +60,7 @@ async function openHistory() {
   if (await deck.ensureSaved()) showHistory.value = true;
 }
 const ai = useAiConfig();
+const aiModes = useAiModes();
 const { openSettings } = useSettingsModal();
 
 async function setProvider(id: string) {
@@ -356,6 +358,7 @@ onMounted(async () => {
   await deck.load();
   void threads.load();
   void ai.load();
+  void aiModes.load();
   unlisten = await listen<{ id: string }>("deck-changed", (e) => {
     if (e.payload.id === props.id) deck.onDiskChanged();
   });
@@ -443,6 +446,9 @@ onBeforeUnmount(() => {
             @resend="chat.resend"
             @stop="chat.cancel"
             @undo="chat.undo"
+            :modes="aiModes.modes.value"
+            @apply-pending="chat.applyPending"
+            @discard-pending="chat.discardPending"
             :threads="threads.metas.value"
             :active-thread-id="threads.activeId.value"
             :summary="chat.summary.value"

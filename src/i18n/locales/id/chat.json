@@ -87,5 +87,23 @@
     "undoFailed": "Gagal mengurungkan: {error}",
     "done": "Selesai. Presentasi sudah diperbarui.",
     "filesCreated": "File dibuat: {files}"
+  },
+  "perms": {
+    "slides": "Slide",
+    "assets": "File aset",
+    "meta": "Info presentasi",
+    "review": "Tinjau dulu",
+    "none": "Hanya baca"
+  },
+  "pending": {
+    "title": "Menunggu tinjauan Anda",
+    "html": "Menulis ulang slide (index.html)",
+    "assets": "Menulis file: {files}",
+    "meta": "Memperbarui info presentasi (meta.json)",
+    "apply": "Terapkan",
+    "reject": "Tolak",
+    "applied": "Sudah diterapkan",
+    "rejected": "Ditolak",
+    "expired": "Sudah tidak tersedia. Silakan minta lagi."
   }
 }

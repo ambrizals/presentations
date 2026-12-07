@@ -6,7 +6,7 @@ import { usePresentationBridge } from "@/composables/shared/usePresentationBridg
 
 export type PreviewMode = "edit" | "view";
 
-const props = defineProps<{ id: string; reloadKey: number; mode: PreviewMode }>();
+const props = withDefaults(defineProps<{ id: string; reloadKey: number; mode: PreviewMode; showModeToggle?: boolean }>(), { showModeToggle: true });
 const emit = defineEmits<{
   refresh: [];
   slide: [hash: string];
@@ -59,7 +59,7 @@ defineExpose({
 <template>
   <div class="preview">
     <div class="bar">
-      <div class="seg" role="group" :aria-label="t('studio.preview.mode')">
+      <div v-if="showModeToggle" class="seg" role="group" :aria-label="t('studio.preview.mode')">
         <button :class="{ on: mode === 'edit' }" :title="t('studio.preview.editTip')" @click="emit('update:mode', 'edit')">{{ t("studio.preview.edit") }}</button>
         <button :class="{ on: mode === 'view' }" :title="t('studio.preview.viewTip')" @click="emit('update:mode', 'view')">{{ t("studio.preview.view") }}</button>
       </div>

@@ -94,5 +94,12 @@
   },
   "tabs": {
     "design": "Desain"
+  },
+  "view": {
+    "label": "Tampilan Studio",
+    "design": "Desain",
+    "ai": "AI",
+    "designTip": "Tampilan Desain: editor visual ({shortcut})",
+    "aiTip": "Tampilan AI: chat dengan pratinjau besar ({shortcut})"
   }
 }

@@ -42,7 +42,7 @@ describe("useAiModes", () => {
     const m = useAiModes();
     const mode = { id: "x", name: "X", description: "", instructions: "", builtin: true, permissions: { edit_slides: true, write_assets: false, edit_meta: false, review_first: false } };
     expect(await m.saveCustom([mode])).toBe(true);
-    expect(h.calls.at(-1)).toMatchObject({ cmd: "ai_modes_set", args: { custom: [{ id: "x", builtin: false }] } });
+    expect(h.calls[h.calls.length - 1]).toMatchObject({ cmd: "ai_modes_set", args: { custom: [{ id: "x", builtin: false }] } });
     h.fail = { code: "ai.mode_invalid", params: { field: "name" } };
     expect(await m.saveCustom([mode])).toBe(false);
     expect(m.error.value).toBeTruthy();

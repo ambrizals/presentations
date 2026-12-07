@@ -7,6 +7,7 @@ Self-contained, mid-size pieces: menus, popovers, cards, small forms. They take 
 | `PresentationCard.vue` | A history card (thumbnail or initial, title, description, author/date). Clicking opens the Viewer; hover actions: Edit (Studio), show in folder, remove from history. A `missing` folder renders as a muted card with only "remove from history". |
 | `RecentMenu.vue` | "Recent" dropdown in the title bar: jump to another deck (the current one is saved first) or open another folder, without going back to the list. |
 | `FontPicker.vue` | Font family picker over the system-font presets (`src/lib/fonts.ts`), built on `MenuSelect`. |
+| `ViewSwitch.vue` | Design / AI segmented switch in the Studio title bar (tooltips show the Ctrl/Cmd+1 and +2 shortcuts). |
 | `InsertBar.vue` | Floating Dock-style bar at the bottom of the preview: icon-only buttons (tooltip + `aria-label`) to insert title, text, list, media and button. Rendered in `PreviewPane`'s `tools` slot inside the stage. |
 | `ContextMeter.vue` | Context-usage ring with a popover and the "Compact now" button. |
 | `ThreadMenu.vue` | Popover to switch, rename and delete conversations (threads). |

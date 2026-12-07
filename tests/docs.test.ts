@@ -48,6 +48,7 @@ const FOLDERS: { dir: string; match: RegExp; ignore?: string[] }[] = [
   { dir: "src/composables/studio/deck", match: /\.ts$/ },
   { dir: "src/composables/studio/editor", match: /\.ts$/ },
   { dir: "src/composables/studio/ai", match: /\.ts$/ },
+  { dir: "src/composables/studio/layout", match: /\.ts$/ },
   { dir: "src/composables/shared", match: /\.ts$/ },
   { dir: "src/lib", match: /\.ts$/ },
   { dir: "src/i18n", match: /\.ts$/ },

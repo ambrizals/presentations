@@ -94,5 +94,12 @@
   },
   "tabs": {
     "design": "Design"
+  },
+  "view": {
+    "label": "Studio view",
+    "design": "Design",
+    "ai": "AI",
+    "designTip": "Design view: the visual editor ({shortcut})",
+    "aiTip": "AI view: chat with a large preview ({shortcut})"
   }
 }

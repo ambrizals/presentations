@@ -8,6 +8,7 @@ composables/
     deck/            the open deck: file buffer, autosave, undo/redo
     editor/          the visual editor on top of the deck
     ai/              the AI assistant: chat, threads
+    layout/          which Studio view shows (Design or AI)
   shared/            used by more than one page (or by the app shell)
 ```
 

@@ -222,7 +222,7 @@ describe("modes and review first", () => {
     h.generate = held();
     const { chat, deck } = setup();
     await chat.send("ganti judul", "edit");
-    const item = chat.items.value.at(-1)!;
+    const item = chat.items.value[chat.items.value.length - 1];
     expect(item.pending).toMatchObject({ html: true, assets: ["assets/a.css"], meta: false, state: "waiting" });
     expect(item.applied).toBeUndefined();
     expect(deck.adoptHtml).not.toHaveBeenCalled();
@@ -239,7 +239,7 @@ describe("modes and review first", () => {
     h.generate = held();
     const { chat, deck } = setup();
     await chat.send("ganti judul", "edit");
-    const item = chat.items.value.at(-1)!;
+    const item = chat.items.value[chat.items.value.length - 1];
     await chat.discardPending(item);
     expect(item.pending!.state).toBe("rejected");
     expect(deck.adoptHtml).not.toHaveBeenCalled();
@@ -251,19 +251,19 @@ describe("modes and review first", () => {
     h.generate = held();
     const { chat, deck } = setup();
     await chat.send("ganti judul", "edit");
-    const item = chat.items.value.at(-1)!;
+    const item = chat.items.value[chat.items.value.length - 1];
     h.apply = () => { throw { code: "ai.no_pending", params: {} }; };
     await chat.applyPending(item);
     expect(item.pending!.state).toBe("expired");
     expect(deck.adoptHtml).not.toHaveBeenCalled();
-    expect(chat.items.value.at(-1)!.error).toBeTruthy();
+    expect(chat.items.value[chat.items.value.length - 1].error).toBeTruthy();
   });
 
   it("an assets-only reply that was applied does not touch the editor html", async () => {
     h.generate = held({ html: null, applied: true });
     const { chat, deck } = setup();
     await chat.send("tambah css", "hanya-css");
-    const item = chat.items.value.at(-1)!;
+    const item = chat.items.value[chat.items.value.length - 1];
     expect(deck.adoptHtml).not.toHaveBeenCalled();
     expect(item.applied).toBe(true);
     expect(item.undoName).toBeUndefined();

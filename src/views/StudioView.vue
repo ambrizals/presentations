@@ -12,6 +12,7 @@ import SlideRail from "@/components/organisms/SlideRail.vue";
 import ActivityBar, { type ActivityId } from "@/components/atoms/ActivityBar.vue";
 import InspectorPanel from "@/components/organisms/InspectorPanel.vue";
 import InsertBar from "@/components/molecules/InsertBar.vue";
+import ViewSwitch from "@/components/molecules/ViewSwitch.vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -30,6 +31,7 @@ import { useAiModes } from "@/composables/shared/useAiModes";
 import { useSettingsModal } from "@/composables/shared/useSettingsModal";
 import { useDeck } from "@/composables/studio/deck/useDeck";
 import { useAutosave } from "@/composables/studio/deck/useAutosave";
+import { useStudioView } from "@/composables/studio/layout/useStudioView";
 
 const CodeEditor = defineAsyncComponent(() => import("@/components/organisms/CodeEditor.vue"));
 
@@ -43,6 +45,10 @@ const isMac = navigator.userAgent.includes("Mac");
 const saveShortcut = isMac ? "⌘S" : "Ctrl+S";
 const threads = useThreads(() => props.id);
 const chat = useAiChat(() => props.id, deck, threads);
+// Design (editor) or AI (chat + large preview). The chat stays mounted in both, so streams and drafts survive a switch.
+const studioView = useStudioView(() => props.id);
+const isAi = studioView.isAi;
+const modKey = isMac ? "⌘" : "Ctrl+";
 
 async function removeThread(tid: string) {
   const meta = threads.metas.value.find((m) => m.id === tid);
@@ -83,7 +89,7 @@ const statusText = computed(() => {
 });
 
 // Panel samping (Asisten AI / Slide) dan lebar panel, diingat antar sesi.
-const widths = ref({ side: 300, code: 440 });
+const widths = ref({ side: 300, code: 440, chat: 400 });
 const activity = ref<ActivityId | null>("chat");
 try {
   Object.assign(widths.value, JSON.parse(localStorage.getItem("studio.layout") ?? "{}"));
@@ -114,14 +120,14 @@ const selectActivity = (id: ActivityId) => (activity.value = activity.value === 
 // Selama seret, iframe tidak boleh menelan event pointer (iframe lintas-origin menghentikan pointermove).
 const dragging = ref(false);
 
-function drag(which: "side" | "code", e: PointerEvent) {
+function drag(which: "side" | "code" | "chat", e: PointerEvent) {
   dragging.value = true;
   const startX = e.clientX;
   const start = widths.value[which];
   const move = (ev: PointerEvent) => {
     const dx = ev.clientX - startX;
-    const next = which === "side" ? start + dx : start - dx;
-    widths.value[which] = Math.min(Math.max(next, which === "side" ? 240 : 300), Math.floor(window.innerWidth * 0.5));
+    const next = which === "code" ? start - dx : start + dx;
+    widths.value[which] = Math.min(Math.max(next, which === "code" ? 300 : 240), Math.floor(window.innerWidth * 0.5));
   };
   const up = () => {
     dragging.value = false;
@@ -283,6 +289,8 @@ function moveSlide(from: number, to: number) {
 
 // ---------------------------------------------------------------- mode pratinjau
 const mode = ref<PreviewMode>("edit");
+// The AI view is for reading the result: the preview is forced to "view" there and the Design choice returns afterwards.
+const previewMode = computed<PreviewMode>(() => (isAi.value ? "view" : mode.value));
 try {
   if (localStorage.getItem("studio.previewMode") === "view") mode.value = "view";
 } catch {
@@ -310,8 +318,13 @@ function onShortcut(e: KeyboardEvent) {
     if (deck.loaded.value) void deck.save();
     return;
   }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "1" || e.key === "2")) {
+    e.preventDefault();
+    studioView.set(e.key === "2" ? "ai" : "design");
+    return;
+  }
   if ((e.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"],.cm-editor')) return;
-  if (!(e.metaKey || e.ctrlKey)) return;
+  if (!(e.metaKey || e.ctrlKey) || isAi.value) return;
   const k = e.key.toLowerCase();
   if (k === "z") {
     e.preventDefault();
@@ -364,7 +377,7 @@ onMounted(async () => {
   });
   // Seret berkas media dari Finder/Explorer ke jendela.
   unlistenDrop = await getCurrentWebview().onDragDropEvent(async (ev) => {
-    if (ev.payload.type !== "drop" || mode.value !== "edit" || !deck.loaded.value) return;
+    if (ev.payload.type !== "drop" || isAi.value || mode.value !== "edit" || !deck.loaded.value) return;
     for (const path of ev.payload.paths) await insertMedia(path);
   });
   invoke("watch_deck", { id: props.id }).catch((e) => console.error("watch_deck:", e));
@@ -395,9 +408,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="studio" :class="{ dragging }">
+  <div class="studio" :class="{ dragging, 'studio--ai': isAi }">
     <Teleport to="#tb-title"><span data-tauri-drag-region>{{ title }}</span></Teleport>
     <Teleport to="#tb-actions">
+      <ViewSwitch :model-value="studioView.view.value" :shortcut="modKey" @update:model-value="studioView.set" />
       <span class="tb-status" :class="{ error: deck.status.value === 'error' }">{{ statusText }}</span>
       <label class="tb-switch" :title="t('studio.autosave.tip')">
         <input v-model="autosave" type="checkbox" role="switch" :aria-label="t('studio.autosave.label')" />
@@ -425,11 +439,12 @@ onBeforeUnmount(() => {
     <div
       v-else
       class="panes"
-      :style="{ '--w-side': (activity ? widths.side : 0) + 'px', '--w-split': activity ? '5px' : '0px', '--w-code': widths.code + 'px' }"
+      :class="{ 'panes--ai': isAi }"
+      :style="{ '--w-side': (isAi ? widths.chat : activity ? widths.side : 0) + 'px', '--w-split': isAi || activity ? '5px' : '0px', '--w-code': widths.code + 'px' }"
     >
       <ActivityBar :active="activity" @select="selectActivity" />
-      <section class="pane side" :aria-hidden="!activity">
-        <div v-show="activity === 'chat'" class="sidebody">
+      <section class="pane side" :aria-hidden="!isAi && !activity">
+        <div v-show="isAi || activity === 'chat'" class="sidebody">
           <ChatPanel
             :items="chat.items.value"
             :busy="chat.busy.value"
@@ -465,7 +480,7 @@ onBeforeUnmount(() => {
             @model="ai.setModel"
           />
         </div>
-        <div v-show="activity === 'slides'" class="sidebody">
+        <div v-show="!isAi && activity === 'slides'" class="sidebody">
           <SlideRail
             v-if="deck.loaded.value"
             :slides="slides"
@@ -480,24 +495,26 @@ onBeforeUnmount(() => {
           />
         </div>
       </section>
-      <div class="split" :class="{ off: !activity }" @pointerdown.prevent="activity && drag('side', $event)" />
+      <div class="split" :class="{ off: !isAi && !activity }" @pointerdown.prevent="(isAi || activity) && drag(isAi ? 'chat' : 'side', $event)" />
       <section class="pane">
         <PreviewPane
           ref="preview"
-          v-model:mode="mode"
+          :mode="previewMode"
+          :show-mode-toggle="!isAi"
           :id="props.id"
+          @update:mode="mode = $event"
           :reload-key="deck.previewKey.value"
           @refresh="deck.previewKey.value++"
           @slide="onSlideHash"
           @edit="editor.handleMessage"
         >
           <template #tools>
-            <InsertBar v-if="mode === 'edit'" :disabled="!deck.loaded.value" @block="insertBlock" @media="insertMedia()" @flow="insertFlow" />
+            <InsertBar v-if="previewMode === 'edit'" :disabled="!deck.loaded.value" @block="insertBlock" @media="insertMedia()" @flow="insertFlow" />
           </template>
         </PreviewPane>
       </section>
-      <div class="split" @pointerdown.prevent="drag('code', $event)" />
-      <section class="pane">
+      <div class="split split--code" @pointerdown.prevent="drag('code', $event)" />
+      <section class="pane pane--code">
         <div class="tabs">
           <button :class="{ on: tab === 'design' }" @click="tab = 'design'">{{ t("studio.tabs.design") }}</button>
           <button :class="{ on: tab === 'html' }" @click="tab = 'html'">index.html</button>

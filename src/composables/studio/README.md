@@ -6,6 +6,7 @@
 |---|---|
 | [`deck/`](deck/README.md) | The open deck's files: load, save/draft, autosave switch, undo/redo. |
 | [`editor/`](editor/README.md) | The visual editor: selection, style/attribute/structure edits, gestures from the preview iframe. |
+| [`layout/`](layout/README.md) | Which Studio layout shows: Design (editor) or AI (chat + large preview). |
 | [`ai/`](ai/README.md) | The AI assistant: sending prompts, streaming, cancel/resend, conversations (threads), context compaction. |
 
 The domains do not import each other. `StudioView.vue` passes what one needs from another as function arguments.
